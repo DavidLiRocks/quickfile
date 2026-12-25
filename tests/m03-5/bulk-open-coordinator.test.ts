@@ -116,6 +116,50 @@ describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native 
     expect(h.writes.at(-1)?.order.readingIds).toEqual(documents.map(entry => entry.id));
     if (row !== 90) expect(eligible).toHaveLength(0);
   });
+  test.each([1, 90, 1000])('Finder uses each ACK to advance %i rows without polling between segments', async count => {
+    const h = harness(Array.from({ length: count }, (_, i) => doc(i)));
+    h.native.progress.origin = 'finder';
+    const published: number[] = [];
+    h.options.progress = (progress, through) => {
+      if (through >= 0 && through + 1 === progress.nextSegmentIndex) {
+        expect(h.store.getSnapshot().documents).toHaveLength(progress.acceptedCount);
+        published.push(progress.acceptedCount);
+      }
+    };
+    const segments = Math.ceil(count / 256);
+    const beforeStep = vi.fn(async () => {});
+    h.options.beforeStep = beforeStep;
+    const yieldToUI = vi.fn(async () => {});
+    h.options.yieldToUI = yieldToUI;
+    await h.coordinator.open(h.native.id, h.coordinator.newNavigationIntent());
+    expect(published).toEqual(Array.from({ length: segments }, (_, i) => Math.min((i + 1) * 256, count)));
+    expect(yieldToUI).toHaveBeenCalledTimes(segments);
+    expect(beforeStep).toHaveBeenCalledTimes(segments + 1);
+    expect(h.native.calls.map(call => call.method)).toEqual(['state', ...Array(segments).fill(['pull', 'ack']).flat()]);
+  });
+  test('a native cancellation between segments is reconciled before any further ACK', async () => {
+    const h = harness(Array.from({ length: 300 }, (_, i) => doc(i)));
+    h.options.yieldToUI = async () => {
+      h.native.progress.status = 'cancelled';
+      h.native.progress.sequence++;
+    };
+    const result = await h.coordinator.open(h.native.id, h.coordinator.newNavigationIntent());
+    expect(result.status).toBe('cancelled');
+    expect(h.native.calls.filter(call => call.method === 'ack')).toHaveLength(1);
+    expect(h.writes.at(-1)?.documents).toHaveLength(256);
+    expect(h.coordinator.checkpoint(h.native.id).publishedThrough).toBe(0);
+  });
+  test('an owner changed while awaiting ACK cannot be replaced by the prepared row', async () => {
+    const h = harness([doc(0)]);
+    const replacement = { ...doc(0), registrationId: uuid(555) };
+    h.native.onAck = async () => {
+      h.store.dispatch({ type: 'REGISTER_BATCH', at: 1,
+        batch: { successes: [{ inputIndex: 0, document: replacement }], failures: [] } });
+    };
+    await expect(h.coordinator.open(h.native.id, 0)).rejects.toMatchObject({ error: { code: 'BULK_OWNER_CONFLICT' } });
+    expect(h.coordinator.checkpoint(h.native.id).publishedThrough).toBe(-1);
+    expect(documentEntry(h.store.getSnapshot(), doc(0).id)?.registrationId).toBe(replacement.registrationId);
+  });
   test('1000 rows publish only after ACK, stable input order, one final activation and persisted session',async()=>{
     const h=harness(Array.from({length:1000},(_,i)=>doc(i)));const actions:string[]=[];
     h.store.subscribe((state,action)=>{actions.push(action.type);if(action.type==='REGISTER_BATCH')expect(h.native.progress.acceptedCount).toBeGreaterThanOrEqual(state.documents.length);});
