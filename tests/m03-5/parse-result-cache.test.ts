@@ -107,6 +107,37 @@ describe('production bounded pure Markdown parse cache', () => {
     expect(cache.size).toBe(0);
     expect(cache.admit(original, text, canonicalParsed(structuredClone(model)), s)).toBe(false);
   });
+  it('compares every indexed code unit, including empty lines, separators and the exact end', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const line = '长文🙂\r\n';
+    const text = '\n' + line.repeat(45_000) + '\n\n';
+    const model = canonicalParsed({ ...parsed(text), chunks: ['<p>长文🙂</p>'] }, true);
+    for (const changed of [
+      text.slice(1), text + '\n', text.slice(0, -1), text.replace('\r\n', '\n\r'),
+      text.slice(0, -line.length - 2) + '长文🙃\r\n\n\n', text.slice(0, -2) + 'x\n',
+    ]) {
+      expect(cache.admit(key(), text, model, s)).toBe(true);
+      expect(cache.lookup(key(), text, s)).toEqual(model);
+      expect(cache.lookup(key(), changed, s)).toBeUndefined();
+      expect(cache.retainedCharge).toBe(0);
+    }
+  });
+  it('stops indexing before reading chunks that cannot fit, and retires the old revision', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const text = 'x'.repeat(PARSE_CACHE_LIMITS.entryBytes);
+    for (const chunks of [['<p>large source</p>'], Array<string>(24_000).fill('<p>dense</p>')]) {
+      const source = chunks.length === 1 ? text : 'repeated line\n'.repeat(20_000);
+      let reads = 0;
+      Object.defineProperty(chunks, 0, { enumerable: true, get() { reads++; return '<p>first</p>'; } });
+      const model = canonicalParsed({ ...parsed(source), chunks }, true);
+      reads = 0;
+      expect(cache.admit(key(), 'x', parsed(), s)).toBe(true);
+      expect(cache.admit(key('doc', 1), source, model, s)).toBe(false);
+      expect(reads).toBe(0);
+      expect(cache.lookup(key(), 'x', s)).toBeUndefined();
+      expect(cache.retainedCharge).toBe(0);
+    }
+  });
   it('shares LRU, idle trim and cancellation with indexed entries and rejects an oversized replacement', () => {
     const cache = new MarkdownParseResultCache(), s = signal();
     const text = ('Repeated paragraph. '.repeat(100) + '\n\n').repeat(150);

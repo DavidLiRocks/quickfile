@@ -36,7 +36,11 @@ export function chargedBytes(value: unknown): number {
     if (!array && prototype !== Object.prototype && prototype !== null) throw new Error('PARSE_CACHE_NON_PLAIN');
     path.add(item); let total = 64;
     if (array) { for (const child of item) total += 8 + visit(child, depth + 1); }
-    else { for (const [name, child] of Object.entries(item)) total += 2 * name.length + 8 + visit(child, depth + 1); }
+    else {
+      for (const name in item) {
+        if (Object.hasOwn(item, name)) total += 2 * name.length + 8 + visit((item as Record<string, unknown>)[name], depth + 1);
+      }
+    }
     path.delete(item);
     if (!Number.isSafeInteger(total)) throw new Error('PARSE_CACHE_CHARGE_OVERFLOW');
     return total;
@@ -53,7 +57,11 @@ export function canonicalParsed(parsed: ParsedMarkdown, transferred = false): Pa
   const seen = new Set<object>(), pending: object[] = [owned];
   while (pending.length) {
     const item = pending.pop()!; if (seen.has(item)) continue; seen.add(item);
-    for (const child of Object.values(item)) if (child !== null && typeof child === 'object') pending.push(child);
+    for (const name in item) {
+      if (!Object.hasOwn(item, name)) continue;
+      const child = (item as Record<string, unknown>)[name];
+      if (child !== null && typeof child === 'object') pending.push(child);
+    }
     Object.freeze(item);
   }
   canonical.set(owned, transferred ? 'worker' : 'custom'); return owned;
@@ -66,35 +74,69 @@ interface ReportIndex {
   metadata: Omit<ParsedMarkdown, 'text' | 'chunks'>;
 }
 
+// Incremental cost of one more slot in each index array, excluding string data.
+const arrayCharge = chargedBytes([]);
+const lineCharge = chargedBytes([0]) - arrayCharge;
+const chunkCharge = chargedBytes([['', 0]]) - arrayCharge;
+const stringCharge = chargedBytes(['']) - arrayCharge;
+
 /** Index repeated source lines and rendered bodies independently. Opening tags
  * often differ only by block ID. Keep them verbatim and never interpret HTML.
  * Encoding the index detaches substrings from the original document and makes
  * the entire retained payload (including metadata) directly chargeable. */
 function indexReport(parsed: ParsedMarkdown, available: number): Uint8Array | undefined {
   const { text, chunks, ...metadata } = parsed;
+  // Apply the same pre-serialization ceiling as chargedBytes on the finished
+  // index, before allocating tuples or keeping an unbounded dictionary.
+  const index: ReportIndex = { strings: [], lines: [], chunks: [], metadata };
+  let remaining = 2 * available - chunks.length * chunkCharge;
+  if (remaining < 0) return;
+  remaining -= chargedBytes(index);
+  if (remaining < 0) return;
   const ids = new Map<string, number>();
-  const intern = (value: string): number => {
+  const intern = (value: string): number | undefined => {
     const existing = ids.get(value);
     if (existing !== undefined) return existing;
+    remaining -= stringCharge + 2 * value.length;
+    if (remaining < 0) return;
     const id = ids.size;
     ids.set(value, id);
+    index.strings.push(value);
     return id;
   };
-  const lines = text.split('\n').map(intern);
-  const bodies = chunks.map((html): [string, number] => {
+  for (let start = 0; ; ) {
+    remaining -= lineCharge;
+    if (remaining < 0) return;
+    const end = text.indexOf('\n', start);
+    const id = intern(text.slice(start, end < 0 ? text.length : end));
+    if (id === undefined) return;
+    index.lines.push(id);
+    if (end < 0) break;
+    start = end + 1;
+  }
+  for (const html of chunks) {
     const split = html.indexOf('>') + 1;
-    return [html.slice(0, split), intern(html.slice(split))];
-  });
-  const index: ReportIndex = { strings: [...ids.keys()], lines, chunks: bodies, metadata };
-  // Bound temporary serialization work even when markup expands heavily.
-  if (chargedBytes(index) > 2 * available) return;
+    remaining -= 2 * split;
+    if (remaining < 0) return;
+    const id = intern(html.slice(split));
+    if (id === undefined) return;
+    index.chunks.push([html.slice(0, split), id]);
+  }
   const bytes = new TextEncoder().encode(JSON.stringify(index));
   return bytes.byteLength <= available ? bytes : undefined;
 }
 
 function readReport(bytes: Uint8Array, exactText: string): ParsedMarkdown | undefined {
   const { strings, lines, chunks, metadata }: ReportIndex = JSON.parse(new TextDecoder().decode(bytes));
-  if (lines.map(id => strings[id]).join('\n') !== exactText) return;
+  // Compare the full source in place, including every separator and EOF.
+  let offset = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (i && exactText[offset++] !== '\n') return;
+    const line = strings[lines[i]];
+    if (!exactText.startsWith(line, offset)) return;
+    offset += line.length;
+  }
+  if (offset !== exactText.length) return;
   return canonicalParsed({ ...metadata, text: exactText, chunks: chunks.map(([tag, id]) => tag + strings[id]) }, true);
 }
 
