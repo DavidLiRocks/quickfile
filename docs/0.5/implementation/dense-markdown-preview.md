@@ -14,6 +14,10 @@ The worker charges the compact DOM for the whole document, including all pools a
 
 During hidden, inert staging, a compact preview still yields and checks cancellation every 600 inserted nodes. Short batches can resume through a message task. Once 8 ms have elapsed, or while inserting a block of at least 600 nodes, the adapter uses the regular frame scheduler. Ordinary documents and visible surfaces keep their existing scheduling.
 
+At the first yield, a staged preview without a source pane measures groups that already have a complete reference and a second occurrence. Setting shared heights at this point avoids changing the height of thousands of paragraphs after insertion. The final layout pass measures all groups again before commit, including late arrivals and references whose size changed. Each pass reads all reference heights before writing any CSS variables.
+
+The first sanitized paragraph also determines whether the entire group can safely skip automatic script spacing. This check includes short repeated text and examines boundaries across inline markup. Copies inherit the result. Ordinary paragraphs retain the minimum length of 256 characters for this check.
+
 ## Verification
 
 Run these commands after the [frontend setup](../../../CONTRIBUTING.md) with Chromium and WebKit installed.

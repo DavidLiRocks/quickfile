@@ -31,6 +31,40 @@ test('a newer document wins while a dense preview is staged in the background', 
   expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(0);
 });
 
+test('dense staging sizes repeated paragraphs early and rechecks layout before commit', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?locale=en');
+  await page.waitForFunction(() => !!window.productTest);
+  // Make an unwrapped paragraph visibly shorter than its formatted reference.
+  await page.addStyleTag({ content: '.qf-md-preview-content :is(strong, em) { font-size: 2em }' });
+  const staged = await page.evaluate(() => new Promise<number[]>(resolve => {
+    const workspace = window.productTest;
+    workspace.update('md', 'one **bold** run\n\n'.repeat(4600) + '检查*italic*内容\n\n'.repeat(4600) + 'EndBlock');
+    const observer = new MutationObserver(() => {
+      const article = document.querySelector<HTMLElement>('.rw-preview-root > [inert] .qf-md-preview-content');
+      const plain = article?.querySelector<HTMLElement>('p:not(:has(strong))');
+      if (!article || !plain || article.querySelector('em')) return;
+      observer.disconnect();
+      resolve([article.querySelector('p')!.offsetHeight, plain.offsetHeight]);
+      // Invalidate the early sample before the second group even exists.
+      article.style.fontSize = '24px';
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    void workspace.open(['md']);
+  }));
+  expect(staged[0]).toBeGreaterThan(0);
+  expect(staged[1]).toBe(staged[0]);
+  const article = page.locator('.rw-preview-root > div:not([inert]) .qf-md-preview-content');
+  await expect(article.locator('p').last()).toHaveText('EndBlock');
+  const heights = await article.evaluate(root => [0, 4500, 4600, 9100].map(i => (root.children[i] as HTMLElement).offsetHeight));
+  expect(heights[0]).toBeGreaterThan(staged[0]);
+  expect(heights[1]).toBe(heights[0]);
+  expect(heights[3]).toBe(heights[2]);
+  // The second group has script boundaries across the emphasis markup.
+  await expect(article.locator('p[data-qf-spaced]')).toHaveCount(4600);
+  await expect(article.locator('p').nth(4500)).toHaveAttribute('data-qf-spaced', '');
+  await expect(article.locator('p').nth(9100)).not.toHaveAttribute('data-qf-spaced', '');
+});
+
 test('dense Markdown commits the whole document, searches across windows and switches cleanly', async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html?locale=en&watch-files');
   await page.waitForFunction(() => !!window.productTest);
@@ -60,14 +94,18 @@ test('dense Markdown commits the whole document, searches across windows and swi
   const first = article.locator('h2').first(), last = article.locator('h2').last();
   const formatted = (section: number) => article.locator('h2').nth(section - 1).locator('+ p strong');
   await expect(formatted(1)).toHaveText('the result');
-  await article.evaluate(root => { root.parentElement!.scrollTop = root.scrollHeight; });
-  await expect(article.locator('p').last()).toBeInViewport();
-  await expect(formatted(1749)).toHaveText('the result');
-  await expect(last).toBeInViewport();
-  expect(await audit()).toEqual(initial);
-  await article.locator('a').last().click();
-  await expect(first).toBeInViewport();
-  await expect(formatted(1)).toHaveText('the result');
+  for (const input of ['pointer', 'keyboard']) {
+    await article.evaluate(root => { root.parentElement!.scrollTop = root.scrollHeight; });
+    await expect(article.locator('p').last()).toBeInViewport();
+    await expect(formatted(1749)).toHaveText('the result');
+    await expect(last).toBeInViewport();
+    expect(await audit()).toEqual(initial);
+    const link = article.locator('a').last();
+    if (input === 'pointer') await link.click();
+    else await link.press('Enter');
+    await expect(first).toBeInViewport();
+    await expect(formatted(1)).toHaveText('the result');
+  }
   await page.evaluate(() => window.productTest.command('find'));
   const input = page.locator('.qf-preview-find input[type=search]'), output = page.locator('.qf-preview-find output');
   await input.fill('Section 875');

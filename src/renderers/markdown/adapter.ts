@@ -34,9 +34,9 @@ const selectionName = 'qf-markdown-selection';
 // Check the flattened text so boundaries across inline markup count too.
 const safeAutospaceText = /^[\u0020-\u007e\u4e00-\u9fff\u3001\u3002]*$/u;
 const autospaceBoundary = /[!-~][^\u0020-\u007e]|[^\u0020-\u007e][!-~]/u;
-function canDisableAutomaticSpacing(paragraph: Element): boolean {
+function canDisableAutomaticSpacing(paragraph: Element, repeated = false): boolean {
   const text = paragraph.textContent;
-  return text !== null && text.length >= 256 && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
+  return text !== null && (repeated || text.length >= 256) && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
     && !paragraph.querySelector(':not(strong, em, a, del, s, mark, code)');
 }
 
@@ -220,6 +220,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     };
     if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
     const stagedWindows = !!this.paragraphs && container.inert;
+    let initialWindows = stagedWindows && this.previewOnly ? this.paragraphs : undefined;
     let batch = 0, index = 0, frameStart = stagedWindows ? performance.now() : 0;
     for (const html of this.parsed.chunks) {
       const group = this.paragraphs?.at(index++);
@@ -227,12 +228,15 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       // Only byte-identical simple paragraphs can clone a previously
       // sanitized body. All first occurrences and ordinary chunks use the
       // complete table and math preparation path.
-      const fragment = group?.clone(html) ?? prepareChunk(html);
+      const clone = group?.clone(html);
+      const fragment = clone ?? prepareChunk(html);
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
       this.mountedNodes += count;
       const paragraph = fragment.firstElementChild;
-      if (paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph)) {
+      // The template's spacing decision applies to every identical copy.
+      // Even short text is worth checking once for a whole paragraph window.
+      if (!clone && paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph, !!group)) {
         paragraph.setAttribute('data-qf-spaced', '');
       }
       group?.register(paragraph as HTMLElement);
@@ -259,6 +263,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
           await this.nextFrame(shortBatch);
           this.check();
           if (stagedWindows && !shortBatch) frameStart = performance.now();
+          // Set shared heights while only the first batch depends on them.
+          // Full measurement below still handles late groups and width changes.
+          if (initialWindows) {
+            initialWindows.measure(content);
+            initialWindows = undefined;
+          }
         }
       }
     }

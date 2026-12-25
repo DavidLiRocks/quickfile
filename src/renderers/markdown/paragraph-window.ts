@@ -51,12 +51,18 @@ class ParagraphWindow {
     if (wrapper) { this.owners.add(wrapper); this.active.add(run); }
   }
 
-  measure(root: HTMLElement): void {
+  readHeight(): number {
+    // At the first yield a group may be absent or its first paragraph
+    // only partly inserted. A second occurrence guarantees a complete sample.
+    if (this.runs.length < 2) return 0;
     // All occurrences are identical top-level paragraphs at the same width.
     // Preserve exact wrapping height even when the inline weight changes.
     // A viewport-relative DOMRect loses subpixel precision near EOF. A small
     // rounding error here accumulates over thousands of identical boxes.
-    const height = Number.parseFloat(getComputedStyle(this.runs[0].paragraph).height);
+    return Number.parseFloat(getComputedStyle(this.runs[0].paragraph).height);
+  }
+
+  applyHeight(root: HTMLElement, height: number): void {
     if (height > 0 && this.height !== height) {
       this.height = height;
       root.style.setProperty(this.variable, `${height}px`);
@@ -112,7 +118,11 @@ export class ParagraphWindows {
     });
   }
   at(index: number): ParagraphWindow | undefined { return this.chunks.get(index); }
-  measure(root: HTMLElement): void { for (const group of this.list) group.measure(root); }
+  measure(root: HTMLElement): void {
+    // Read all references before changing any inherited CSS variable.
+    const heights = this.list.map(group => group.readHeight());
+    this.list.forEach((group, i) => group.applyHeight(root, heights[i]));
+  }
   update(preview: HTMLElement): void {
     const box = preview.getBoundingClientRect();
     const selection = preview.ownerDocument.getSelection();
