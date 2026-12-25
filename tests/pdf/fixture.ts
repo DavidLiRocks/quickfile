@@ -110,6 +110,10 @@ const api = { open, dispose, stats, capture: () => adapter!.capture(), restore: 
   resumeOutline() { const resume = resumeOutline; resumeOutline = undefined; resume?.(); },
   stallTerminate() { for (const worker of activeWorkers) stalledWorkers.add(worker); },
   pausePaint() { pauseNextPaint = true; },
+  failWorker() {
+    if (activeWorkers.size !== 1) throw new Error('Expected one active worker');
+    for (const worker of activeWorkers) worker.dispatchEvent(new Event('messageerror'));
+  },
   paintPaused: () => pausedPaint !== undefined,
   resumePaint() { const resume = pausedPaint; pausedPaint = undefined; resume?.(); },
   async extractSearchText() {

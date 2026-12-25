@@ -64,6 +64,25 @@ describe('PDF page geometry and bounded scheduling', () => {
     expect(peak).toBe(1); expect(scheduler.retainedPages).toEqual([]);
     expect(release.mock.calls.map(([page]) => page).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 48, 49, 50, 51, 52]);
   });
+  it('stops a broken worker without dropping an already painted page until disposal', async () => {
+    const release = vi.fn();
+    const render = vi.fn(async (page: number, signal: AbortSignal) => {
+      if (page === 2) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    });
+    const scheduler = new PageScheduler(render, release);
+    const window = { first: 1, last: 1, start: 1, end: 3 };
+    scheduler.update(window);
+    await scheduler.waitFor(1);
+    await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(2));
+    const pending = [2, 3].map(page => expect(scheduler.waitFor(page)).rejects.toMatchObject({ name: 'AbortError' }));
+    scheduler.stopPending();
+    await Promise.all(pending);
+    scheduler.update(window);
+    expect(scheduler.retainedPages).toEqual([1]);
+    expect(render).toHaveBeenCalledTimes(2);
+    await scheduler.dispose();
+    expect(release.mock.calls).toEqual([[2], [3], [1]]);
+  });
   it('rejects render failures and can retry after eviction without spinning', async () => {
     const render = vi.fn(async () => { throw new Error('broken page'); });
     const scheduler = new PageScheduler(render, () => undefined); const window = { first: 1, last: 1, start: 1, end: 1 };

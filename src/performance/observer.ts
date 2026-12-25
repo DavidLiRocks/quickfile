@@ -121,7 +121,11 @@ export function createPerformanceObserver(app: () => AppController): { events: P
       body(entry, generation) { void body(entry, generation).catch(error => send('failure', { documentId: entry.id, generation, code: String(error) })); },
       failed(documentId, generation, code) { send('failure', { ...common(), documentId, generation, code }); },
     },
-    renderer:{diagramOptions:{onOutput(output){
+    renderer:{
+      pdfStage(event, { documentId, generation }) {
+        send('pdf-stage', { ...event, documentId, generation, jsNow: performance.now(), visible: document.visibilityState === 'visible' });
+      },
+      diagramOptions:{onOutput(output){
       if(disposed)return;
       const key=`${output.documentId}:${output.generation}:${output.blockId}`,request=++diagramSequence;
       diagramRuns.get(key)?.abort();const run=new AbortController(),signal=run.signal;diagramRuns.set(key,run);

@@ -5,6 +5,7 @@ import { ReaderFailure, readerError, type ReaderError } from '../../domain/error
 import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import type { AuthorizedDocument, RenderContext, RendererAdapter } from '../contracts';
+import { observeRanges, type PdfObserver, type PdfStage } from './observation';
 import { authorizedRangeSource } from './authorized-source';
 import { NativeRangeTransport, type RangeSource } from './range-transport';
 import { buildPdfOutline, currentBookmark, destinationHorizontalCoordinate, destinationPoint, DestinationResolver, safeExternalUrl, type BookmarkPosition } from './outline';
@@ -32,6 +33,7 @@ export interface PdfExternalLinkIntent {
   readonly event: MouseEvent | KeyboardEvent;
 }
 export interface PdfAdapterOptions {
+  readonly observe?: PdfObserver;
   readonly i18n?: I18nService;
   readonly showControls?: boolean;
   readonly onStatus?: (status: PdfPreviewStatus | null) => void;
@@ -104,7 +106,9 @@ export class PdfAdapter implements RendererAdapter {
   private prepared = false;
   private intentRevision = 0;
   private published = '';
-  private failure?: unknown;
+  private failure?: ReaderFailure;
+  private workerRelease?: Promise<void>;
+  private readonly observe?: PdfObserver;
   private seenDiagnostics = new Set<string>();
   private layerNodes = 0;
   private interactive = true;
@@ -116,6 +120,10 @@ export class PdfAdapter implements RendererAdapter {
   private lastStatus = '';
   private readonly i18n: I18nService;
   constructor(private readonly options: PdfAdapterOptions = {}) {
+    const observe = options.observe;
+    if (observe) this.observe = event => {
+      try { observe(event); } catch { /* A diagnostic sink cannot interrupt reading or disposal. */ }
+    };
     this.i18n = options.i18n ?? new I18nService({ languages: typeof navigator === 'undefined' ? ['en'] : navigator.languages });
     this.cleanup.push(this.i18n.subscribe(() => this.refreshLabels()));
   }
@@ -133,6 +141,20 @@ export class PdfAdapter implements RendererAdapter {
     }
   }
 
+  private observed<T>(stage: PdfStage, operation: Promise<T>, signal = this.lifetime.signal, page?: number): Promise<T> {
+    const observe = this.observe;
+    if (!observe) return abortable(operation, signal);
+    observe({ stage, status: 'start', page });
+    return abortable(operation, signal).then(result => {
+      observe({ stage, status: 'ok', page });
+      return result;
+    }, error => {
+      const status = this.failure?.error.code === 'PDF_TIMEOUT' ? 'timeout' : this.failure || !signal.aborted ? 'error' : 'cancelled';
+      observe({ stage, status, page });
+      throw error;
+    });
+  }
+
   async prepare(input: AuthorizedDocument, context: RenderContext): Promise<void> {
     if (this.context || this.disposed) throw abortError();
     this.input = input; this.context = context;
@@ -145,11 +167,24 @@ export class PdfAdapter implements RendererAdapter {
       if (input.kind !== 'pdf' || input.documentId !== context.documentId) throw new ReaderFailure(readerError('READ_CONTRACT', this.operationId()));
       assertDocumentSize('pdf', input.sizeBytes, this.operationId());
       if (!input.sizeBytes) throw new ReaderFailure(readerError('FORMAT_INVALID', this.operationId(), { retryable: true }));
-      this.source = authorizedRangeSource(input, this.lifetime.signal);
+      const source = authorizedRangeSource(input, this.lifetime.signal);
+      this.source = this.observe ? observeRanges(source, this.observe) : source;
       const initial = new Uint8Array(await abortable(this.source.read(0, Math.min(262144, input.sizeBytes), this.lifetime.signal), this.lifetime.signal));
       this.check();
       this.transport = new NativeRangeTransport(this.source, initial);
+      this.observe?.({ stage: 'worker', status: 'start' });
       this.worker = createPassivePdfWorker();
+      if (this.observe) {
+        this.worker.worker.addEventListener('message', event => {
+          if (event.data?.action === 'ready') this.observe?.({ stage: 'worker', status: 'ok' });
+        }, { once: true, signal: this.lifetime.signal });
+      }
+      const workerError = () => {
+        this.observe?.({ stage: 'worker', status: 'error' });
+        this.failDocument('PDF_LOAD_FAILED');
+      };
+      this.listen(this.worker.worker, 'error', workerError);
+      this.listen(this.worker.worker, 'messageerror', workerError);
       this.pdfWorker = PDFWorker.create({ port: this.worker.worker, verbosity: 0 });
       // This is an application resource path, never a URL or base from the PDF.
       const resources = new URL(`${import.meta.env.BASE_URL}pdf/`, window.location.href).href;
@@ -159,28 +194,19 @@ export class PdfAdapter implements RendererAdapter {
         standardFontDataUrl: `${resources}standard_fonts/`, wasmUrl: `${resources}wasm/`,
         useSystemFonts: false, useWorkerFetch: true, enableXfa: false, disableWorkerRendering: true,
         stopAtErrors: true, verbosity: 0 });
-      const failed = new Promise<never>((_, reject) => {
-        task.onPassword = () => {
-          const error = new ReaderFailure(readerError('PDF_ENCRYPTED', this.operationId(), { retryable: true }));
-          this.failure = error; reject(error); void task.destroy().catch(() => undefined);
-        };
-        this.transport!.onFailure(error => {
-          this.failure = error; reject(error);
-          if (this.prepared && this.alive()) this.diagnostic('PDF_READ_FAILED', 'PDF 读取失败，可重新加载或重新选择文件。');
-          void task.destroy().catch(() => undefined);
-        });
-      });
+      task.onPassword = () => this.failDocument('PDF_ENCRYPTED');
+      this.transport.onFailure(error => this.failDocument('PDF_READ_FAILED', error));
       const loaded = task.promise.then(pdf => {
         // Capture the public instance before abortable can discard a late result.
         // A scope already disposed releases a late factory immediately.
         domResources.ownFilterFactory(pdf.filterFactory);
         return pdf;
       });
-      this.pdf = await abortable(Promise.race([loaded, failed]), this.lifetime.signal); this.check();
+      this.pdf = await this.observed('document', loaded); this.check();
       if (this.pdf.numPages > LIMITS.pdfPages) throw new ReaderFailure(readerError('PAGE_LIMIT', this.operationId(), {
         retryable: true, detail: { limit: LIMITS.pdfPages, actual: this.pdf.numPages },
       }));
-      const first = await abortable(this.pdf.getPage(1), this.lifetime.signal); this.check();
+      const first = await this.observed('first-page', this.pdf.getPage(1)); this.check();
       const viewport = first.getViewport({ scale: 1 });
       this.viewports.set(1, viewport); this.index = new PageIndex(this.pdf.numPages, viewport, 24); first.cleanup();
       this.resolver = new DestinationResolver(this.pdf, this.lifetime.signal);
@@ -197,7 +223,7 @@ export class PdfAdapter implements RendererAdapter {
   private async loadOutline(pdf: PDFDocumentProxy, resolver: DestinationResolver): Promise<void> {
     const signal = this.lifetime.signal;
     try {
-      const bookmarks = await abortable(pdf.getOutline(), signal);
+      const bookmarks = await this.observed('outline', pdf.getOutline());
       const outline = await abortable(buildPdfOutline(bookmarks, resolver, signal), signal);
       if (!this.alive()) return;
       this.outline = outline;
@@ -306,11 +332,18 @@ export class PdfAdapter implements RendererAdapter {
     // document. A stalled page outside the initial window must be bounded too.
     const staging = !this.interactive;
     if (staging) this.startDeadline();
+    this.observe?.({ stage: 'restore', status: 'start', page: next.page });
     try {
-      this.relayout(next, changed || needsRender); await this.ensureMeasured(next.page); this.check(); if (revision !== this.intentRevision) return;
+      this.relayout(next, changed || needsRender); await this.ensureMeasured(next.page); this.check();
+      if (revision !== this.intentRevision) {
+        this.observe?.({ stage: 'restore', status: 'cancelled', page: next.page });
+        return;
+      }
       this.writePosition(next); this.updateWindow(next.page); this.updateState(false);
       await this.waitForPage(next.page); this.check();
+      this.observe?.({ stage: 'restore', status: 'ok', page: next.page });
     } catch (cause) {
+      this.observe?.({ stage: 'restore', status: this.alive() ? 'error' : 'cancelled', page: next.page });
       if (!staging) throw cause;
       throw this.toFailure(this.failure ?? cause);
     } finally {
@@ -444,6 +477,7 @@ export class PdfAdapter implements RendererAdapter {
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
     this.searchTarget?.clear(); this.searchTarget = undefined; this.searchHighlight?.dispose(); this.searchHighlight = undefined;
+    this.observe?.({ stage: 'destroy', status: 'start' });
     this.disposed = true; this.lifetime.abort();
     this.cancelPinch();
     try { this.options.onStatus?.(null); } catch { /* Continue independent resource cleanup. */ } for (const listener of this.statusListeners) { try { listener(null); } catch { /* Subscribers cannot interrupt renderer ownership. */ } } this.statusListeners.clear();
@@ -455,22 +489,14 @@ export class PdfAdapter implements RendererAdapter {
     for (const page of [...this.layers.keys()]) this.releasePage(page);
     for (const page of this.previousPaints.keys()) this.releasePreviousPaint(page);
     this.root?.remove(); this.placeholders = []; this.viewports.clear();
-    const domResources = this.domResources;
     // Destroy unblocks pending getPage/text/annotation RPCs before waiting for the serial render.
     this.disposal = (async () => {
-      try {
-        const release = [() => this.loading?.destroy(), () => this.transport?.dispose(), () => this.source?.close()];
-        await settleWithin(Promise.allSettled(release.map(cleanup => Promise.resolve().then(cleanup))), 500);
-      } finally {
-        // Terminate may never acknowledge. Reclaim only this task's exact DOM
-        // resources even on hard termination or a throwing worker cleanup.
-        for (const cleanup of [() => this.pdfWorker?.destroy(), () => this.worker?.dispose(), () => domResources?.dispose()]) {
-          try { cleanup(); } catch { /* Continue releasing independent owned resources. */ }
-        }
-        this.pdfWorker = undefined; this.worker = undefined; this.domResources = undefined;
-      }
+      await this.releaseWorker();
+      try { this.domResources?.dispose(); } catch { /* Continue releasing the view. */ }
+      this.domResources = undefined;
       await scheduler;
       TextLayer.cleanup();
+      this.observe?.({ stage: 'destroy', status: 'ok' });
       this.pdf = undefined; this.loading = undefined; this.transport = undefined; this.source = undefined;
       this.scheduler = undefined; this.root = undefined; this.scroller = undefined; this.pages = undefined;
       this.pageInput = undefined; this.previous = undefined; this.next = undefined; this.zoomSelect = undefined; this.status = undefined;
@@ -479,17 +505,47 @@ export class PdfAdapter implements RendererAdapter {
     return this.disposal;
   }
 
+  private releaseWorker(): Promise<void> {
+    return this.workerRelease ??= (async () => {
+      const release = [
+        () => this.loading?.destroy(),
+        () => this.transport ? this.transport.dispose() : this.source?.close(),
+      ];
+      await settleWithin(Promise.allSettled(release.map(cleanup => Promise.resolve().then(cleanup))), 500);
+      // A dead worker may never acknowledge Terminate. Reclaim its port and
+      // blob URL independently. Keep DOM resources owned by the visible view.
+      try { this.pdfWorker?.destroy(); } catch { /* Continue terminating the worker. */ }
+      try { this.worker?.dispose(); } catch { /* Continue releasing the view. */ }
+      this.pdfWorker = undefined; this.worker = undefined;
+    })();
+  }
+
+  private failDocument(code: string, cause?: unknown): void {
+    if (!this.alive() || this.failure) return;
+    this.failure = cause instanceof ReaderFailure ? cause : new ReaderFailure(readerError(code, this.operationId(), { retryable: true }));
+    // The loading promise may already have resolved. Abort the actual page or
+    // layer wait instead of relying on a failed worker to acknowledge destroy.
+    if (!this.root || !this.interactive || this.deadline !== undefined) {
+      void this.dispose();
+    } else {
+      // Leave the last committed pixels in place until reload or navigation.
+      this.diagnostic(code);
+      this.lifetime.abort();
+      this.scheduler?.stopPending();
+      void this.releaseWorker();
+    }
+  }
+
   private operationId(): string { return `pdf:${this.context?.generation ?? 0}`; }
   private startDeadline(): void {
     this.stopDeadline();
     this.deadline = setTimeout(() => {
-      this.failure = new ReaderFailure(readerError('PDF_TIMEOUT', this.operationId(), { retryable: true }));
-      void this.dispose();
+      this.failDocument('PDF_TIMEOUT');
     }, 30_000);
   }
   private stopDeadline(): void { if (this.deadline !== undefined) clearTimeout(this.deadline); this.deadline = undefined; }
   private alive(): boolean { return !this.disposed && !this.lifetime.signal.aborted && !!this.context && !this.context.signal.aborted; }
-  private check(): void { if (!this.alive()) throw abortError(); }
+  private check(): void { if (!this.alive()) throw this.failure ?? abortError(); }
   private toFailure(cause: unknown): Error {
     if (cause instanceof ReaderFailure) return cause;
     if (!this.alive() || (cause instanceof Error && cause.name === 'AbortError')) return abortError();
@@ -779,7 +835,7 @@ export class PdfAdapter implements RendererAdapter {
       const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('PDF_CANVAS_UNAVAILABLE');
       layers.task = page.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE,
         transform: [size.width / viewport.width, 0, 0, size.height / viewport.height, 0, 0], background: '#ffffff' });
-      await abortable(layers.task.promise, this.lifetime.signal); check(); layers.task = undefined;
+      await this.observed('paint', layers.task.promise, signal, pageNumber); check(); layers.task = undefined;
       if (replacing) {
         content.prepend(canvas);
         this.releasePreviousPaint(pageNumber);
@@ -787,10 +843,10 @@ export class PdfAdapter implements RendererAdapter {
       layers.painted = true;
       // Bound the input before PDF.js allocates one DOM span per text item.
       try {
-        const content = await abortable(page.getTextContent(), signal); check();
+        const content = await this.observed('text', page.getTextContent(), signal, pageNumber); check();
         if (content.items.length <= 10_000 && this.reserveNodes(layers, content.items.length * 3)) {
           layers.textTask = new TextLayer({ textContentSource: content, container: text, viewport });
-          await abortable(layers.textTask.render(), this.lifetime.signal); check();
+          await this.observed('text-layer', layers.textTask.render(), signal, pageNumber); check();
           const textItems = layers.textItems = new Map<number, HTMLElement>(); let textIndex = 0;
           for (let item = 0; item < content.items.length; item++) if ('str' in content.items[item]) textItems.set(item, layers.textTask.textDivs[textIndex++]);
           // PDF.js 6 emits CSS round() sizes. Explicit pixels also support the deployed WKWebView.

@@ -126,6 +126,11 @@ export class PageScheduler {
       if (slot) this.evict(page, slot);
     }
   }
+  /** Cancel all pending RPCs on a fatal worker failure. Keep the readable pages until replacement. */
+  stopPending(): void {
+    this.disposed = true;
+    for (const [page, slot] of this.slots) if (slot.status !== 'ready') this.evict(page, slot);
+  }
   dispose(): Promise<void> { this.disposed = true; this.invalidate(); return this.active ?? Promise.resolve(); }
   get retainedPages(): readonly number[] { return [...this.slots.keys()]; }
   private evict(page: number, slot: Slot): void {

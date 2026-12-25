@@ -142,10 +142,17 @@ async fn begin_document_read(
 ) -> Result<ReadLeaseDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let broker = app.state::<Broker>();
-        match history {
+        let stage = if history.is_some() { "history" } else { "snapshot" };
+        let trace = |status: &str| performance_observer::native_read(|| serde_json::json!({
+            "stage": stage, "status": status, "documentId": document_id, "generation": generation
+        }));
+        trace("start");
+        let result = match history {
             Some(selection) => broker.begin_pdf_history(&document_id, generation, selection),
             None => broker.begin(&document_id, generation),
-        }
+        };
+        trace(if result.is_ok() { "ok" } else { "error" });
+        result
     })
     .await
     .map_err(|_| "INTERNAL".to_string())?
@@ -158,9 +165,13 @@ async fn read_document_bytes(
     length: u64,
 ) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Broker>()
-            .read(&read_token, offset, length)
-            .map(tauri::ipc::Response::new)
+        let trace = |status: &str| performance_observer::native_read(|| serde_json::json!({
+            "stage": "range", "status": status, "offset": offset, "length": length
+        }));
+        trace("start");
+        let bytes = app.state::<Broker>().read(&read_token, offset, length);
+        trace(if bytes.is_ok() { "ok" } else { "error" });
+        bytes.map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|_| "INTERNAL".to_string())?
@@ -168,6 +179,7 @@ async fn read_document_bytes(
 #[tauri::command]
 fn end_document_read(broker: tauri::State<Broker>, read_token: String) {
     broker.end(&read_token);
+    performance_observer::native_read(|| serde_json::json!({"stage": "release"}));
 }
 
 fn failure(code: String, operation: &str) -> ReaderError {
@@ -1267,6 +1279,7 @@ fn main() {
                 }
                 tauri::RunEvent::Exit => drop(window_shortcuts.take()),
                 tauri::RunEvent::Opened { urls } => {
+                    performance_observer::native_read(|| serde_json::json!({"stage": "opened", "count": urls.len()}));
                     let id = uuid::Uuid::new_v4();
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);
                     let mut paths = Vec::new();
