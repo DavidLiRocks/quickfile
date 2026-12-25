@@ -1,5 +1,29 @@
 # QuickFile release status
 
+## QuickFile 0.4.4 stable release on 25 December 2026
+
+[QuickFile v0.4.4](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.4) runs on Apple Silicon with macOS 13 or later.
+The tag points to [`7d746a1`](https://github.com/DavidLiRocks/quickfile/commit/7d746a16eb7a6f76c84fc8ea16ae88fea6637554), the merge of [PR #227](https://github.com/DavidLiRocks/quickfile/pull/227),
+and includes [interactive HTML printing](https://github.com/DavidLiRocks/quickfile/pull/225).
+See the [release notes](specs/0.4.4/release-notes.md), [installation guide](installation.md)
+and [release task #226](https://github.com/DavidLiRocks/quickfile/issues/226).
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the Developer ID–signed DMG. The stapled ticket, app and Quick Look signatures, and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg.sha256) is `614fe93f9b4496b6ba912816547652f26057d8d68033963c0e739cbebab49e28`. |
+| Stable channel | The public feed returned the [0.4.4 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/latest.json). All five public downloads matched the local distribution files byte for byte. The signed update archive verified against the same public key as 0.4.3 and the signature specifies 0.4.4. |
+| Package contents | All 33 application files matched between the read-only DMG and the signed update archive. The build verified 383 offline assets. The initial JavaScript bundle measured 202,507 bytes compressed against the 204,800-byte limit. |
+| Local checks | Type checking and lint passed. 1,319 Vitest, 193 Node and 377 Rust tests passed, with eight Rust tests ignored. Quick Look, document preview and all eight original-document browser scenarios passed. |
+| Browser checks | Chromium and WebKit passed 236 reader and sharing checks, 28 PDF checks and 56 HTML checks including print requests and MathML. Two optional external sample checks were skipped. |
+| CI | The [release PR](https://github.com/DavidLiRocks/quickfile/actions/runs/51701836049) passed on Linux, macOS and Windows. Its file tree matches the [release tag](https://github.com/DavidLiRocks/quickfile/actions/runs/51704254090). |
+
+During additional WebKit checks, one Markdown copy test timed out on Select All.
+The development server also logged intermittent ResizeObserver warnings.
+All ten isolated repeats and six runs against the built fixture passed.
+
+Package verification used an isolated copy. It did not replace an installed app,
+run a live upgrade, submit a print job or test system Quick Look dispatch or message delivery.
+
 ## QuickFile 0.4.3 stable release on 21 December 2026
 
 [QuickFile v0.4.3](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.3) targets macOS 13 or later on
