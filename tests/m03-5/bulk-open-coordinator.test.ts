@@ -96,6 +96,26 @@ describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native 
     expect(restored.getSnapshot().order).toEqual(saved.order);expect(restored.getSnapshot().activeDocumentId).toBe(saved.activeDocumentId);
     expect(restored.getSnapshot().documents.every(document=>!document.registrationPending&&!!document.registrationId&&!!document.fileRef)).toBe(true);
   });
+  test.each([90, 255, 256, 257, 999])('manual selection wins when row %i is first published', async row => {
+    const documents = Array.from({ length: row === 90 ? 90 : 1000 }, (_, i) => doc(i));
+    const h = harness(documents);
+    h.native.progress.origin = 'finder';
+    const selected = documents[row - 1].id;
+    const eligible = promotionTargets(h.store);
+    h.options.published = segment => {
+      if (segment.segmentIndex !== Math.floor((row - 1) / 256)) return;
+      expect(documentEntry(h.store.getSnapshot(), selected)).toBeDefined();
+      h.coordinator.newNavigationIntent();
+      h.store.dispatch({ type: 'ACTIVATE', documentId: selected, at: 101 });
+      h.session.updateLazy(() => sessionContent(h.store.getSnapshot()));
+    };
+    const result = await h.coordinator.open(h.native.id, h.coordinator.newNavigationIntent());
+    expect(result.status).toBe('completed');
+    expect(h.store.getSnapshot().activeDocumentId).toBe(selected);
+    expect(h.writes.at(-1)?.activeDocumentId).toBe(selected);
+    expect(h.writes.at(-1)?.order.readingIds).toEqual(documents.map(entry => entry.id));
+    if (row !== 90) expect(eligible).toHaveLength(0);
+  });
   test('1000 rows publish only after ACK, stable input order, one final activation and persisted session',async()=>{
     const h=harness(Array.from({length:1000},(_,i)=>doc(i)));const actions:string[]=[];
     h.store.subscribe((state,action)=>{actions.push(action.type);if(action.type==='REGISTER_BATCH')expect(h.native.progress.acceptedCount).toBeGreaterThanOrEqual(state.documents.length);});
