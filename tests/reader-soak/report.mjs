@@ -48,18 +48,41 @@ export function memorySeries(samples, actions) {
     mainDescriptors: distribution(complete.map(r => r.mainDescriptors)),
     stableMiB: distribution(stable.map(p => p.groupMiB)), points };
 }
+// WebKit can suspend animation entirely while occluded. Bound the estimate
+// to the workload, excluding setup and the deliberate idle measurements.
+export function visibleWorkload(events) {
+  let start, previous, visibleMs = 0, hidden = 0, gaps = 0;
+  for (const event of events) {
+    const data = event.observation.data;
+    const at = Number(BigInt(event.machAbsoluteNs) / 1000000n);
+    if (data.stage === 'pinned') start = at;
+    if (start === undefined || data.visible === undefined) continue;
+    const visible = data.visible === 'visible' || data.visible === true;
+    if (!visible) hidden++;
+    if (previous) {
+      const delta = at - previous.at;
+      if (delta > 2000) gaps++;
+      else if (previous.visible && visible && delta > 0) visibleMs += delta;
+    }
+    if (data.stage === 'end') return { elapsedMs: at - start, visibleMs, hidden, gaps };
+    previous = { at, visible };
+  }
+  return null;
+}
 function trial(dir) {
   if (!existsSync(path.join(dir, 'actions.jsonl'))) return null;
   const actions = lines(path.join(dir, 'actions.jsonl'));
   const rows = name => actions.filter(row => row.stage === name);
   const metric = (records, field) => distribution(records.map(row => row[field]));
   const memory = path.join(dir, 'memory.jsonl');
+  const events = path.join(dir, 'events.jsonl');
   const active = rows('search'), cancels = rows('cancel');
   const written = new Map(rows('written').map(row => [row.revision, row.writtenNs]));
   const refresh = rows('updated').filter(row => written.has(row.revision)).map(row =>
     Number(BigInt(row.nodeNs) - BigInt(written.get(row.revision))) / 1e6);
   return {
     ended: rows('end').at(-1), restored: rows('restored').at(-1), exit: rows('exit').at(-1), failures: rows('failure'),
+    visibility: existsSync(events) ? visibleWorkload(lines(events)) : null,
     stale: Math.max(0, ...actions.map(action => action.stale ?? 0)),
     searchMs: Object.fromEntries(['pathFeedback', 'sourceFeedback', 'clearFeedback', 'firstPath', 'firstSource', 'pdfMs', 'textMs', 'total']
       .map(field => [field, metric(active, field)])),

@@ -16,6 +16,8 @@ import { pdfSample } from '../pdf/samples.ts';
 const [build, destination, scenario = 'smoke', repeats = '1'] = process.argv.slice(2);
 const modes = ['smoke', 'pilot', 'soak', 'memory', 'charts', '90', '1000', 'manual', '16', '256'];
 assert(modes.includes(scenario) && Number.isSafeInteger(+repeats) && +repeats > 0);
+const seconds = Number(process.env.QF_SOAK_SECONDS ?? 1800);
+assert(Number.isSafeInteger(seconds * 1000) && seconds >= 1800, 'Soak requires at least 1800 seconds');
 const out = path.resolve(destination);
 mkdirSync(out, { mode: 0o700 });
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -33,7 +35,7 @@ const memoryTest = ['memory', 'charts'].includes(scenario);
 const count = memoryTest ? 20 : ['16', '256'].includes(scenario) ? 1 : scenario === '90' ? 90 : 1000;
 const plan = {
   count, mode: memoryTest ? scenario : mixed ? 'mixed' : 'batch', manual: scenario === 'manual' ? 255 : 0,
-  duration: scenario === 'soak' ? 1_800_000 : scenario === 'pilot' ? 20000 : 0, idleSeconds: scenario === 'soak' || memoryTest ? 60 : 0,
+  duration: scenario === 'soak' ? seconds * 1000 : scenario === 'pilot' ? 20000 : 0, idleSeconds: scenario === 'soak' || memoryTest ? 60 : 0,
 };
 const now = () => process.hrtime.bigint();
 const journal = (file, data) => appendFileSync(file, JSON.stringify({ ...data, nodeNs: String(now()) }) + '\n');

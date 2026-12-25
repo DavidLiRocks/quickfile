@@ -35,6 +35,10 @@ const config = JSON.parse(read('src-tauri/tauri.conf.json'));
 Object.assign(config, { identifier, productName: name });
 const mac = JSON.parse(read('src-tauri/tauri.macos.conf.json'));
 delete mac.bundle;
+// On a dedicated test desktop keep this window visible without repeatedly
+// activating the app or changing the WebView's background scheduling policy.
+const floating = process.env.QF_SOAK_FLOAT === '1';
+if (floating) mac.app.windows[0].alwaysOnTop = true;
 writeFileSync(path.join(native, 'tauri.conf.json'), JSON.stringify(config));
 writeFileSync(path.join(native, 'tauri.macos.conf.json'), JSON.stringify(mac));
 const capability = JSON.parse(read('src-tauri/capabilities/main.json'));
@@ -112,6 +116,6 @@ run('/usr/bin/codesign', '--verify', '--strict', bundle);
 run('swiftc', 'tests/reader-soak/Launch.swift', '-o', path.join(out, 'launch'));
 run('clang', '-O2', 'tests/acceptance/performance/coalition.c', '-o', path.join(out, 'coalition'));
 writeFileSync(path.join(out, 'diagnostic.json'), JSON.stringify({
-  identifier, bundle, binary, sha256: hash(binary), version: config.version, builtAt: new Date(),
+  identifier, bundle, binary, sha256: hash(binary), version: config.version, builtAt: new Date(), floating,
   driver: hash('tests/reader-soak/driver.mjs'), layer: 'instrumented macOS release, local synthetic data',
 }, null, 2));
