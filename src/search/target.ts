@@ -60,22 +60,33 @@ export function createPreviewSearchTarget(options: SearchTargetOptions): Preview
 
 /** Host-level generation guard also cancels in-flight work on a retained stale body. */
 export function guardPreviewSearchTarget(target: PreviewSearchTarget, isCurrent: () => boolean, lifetime: AbortSignal): PreviewSearchTarget {
-  const live = () => !lifetime.aborted && isCurrent();
+  // A caller can keep the handle past a refresh. Release both the adapter's
+  // search index and the host run captured by isCurrent on revocation.
+  let binding: { target: PreviewSearchTarget; isCurrent(): boolean } | undefined = { target, isCurrent };
+  const live = () => !lifetime.aborted && binding?.isCurrent() ? binding.target : undefined;
+  const revoke = () => {
+    const previous = binding;
+    binding = undefined;
+    previous?.target.clear();
+  };
   const link = (external?: AbortSignal) => {
     const controller = new AbortController(), abort = () => controller.abort();
     for (const source of [lifetime, external]) { if (source?.aborted) controller.abort(); else source?.addEventListener('abort', abort, { once: true }); }
     return { signal: controller.signal, release: () => { lifetime.removeEventListener('abort', abort); external?.removeEventListener('abort', abort); } };
   };
-  lifetime.addEventListener('abort', () => target.clear(), { once: true });
+  if (lifetime.aborted) revoke();
+  else lifetime.addEventListener('abort', revoke, { once: true });
   return {
-    stamp: target.stamp, scope: target.scope, clear: () => target.clear(),
+    stamp: target.stamp, scope: target.scope, clear: () => binding?.target.clear(),
     async search(query, signal) {
-      if (!live()) throw cancelledSearch(); const run = link(signal);
-      try { const result = await target.search(query, run.signal); if (!live()) throw cancelledSearch(); run.signal.throwIfAborted(); return result; } finally { run.release(); }
+      const active = live();
+      if (!active) throw cancelledSearch(); const run = link(signal);
+      try { const result = await active.search(query, run.signal); if (!live()) throw cancelledSearch(); run.signal.throwIfAborted(); return result; } finally { run.release(); }
     },
     async navigate(result, index, signal) {
-      if (!live()) return { accepted: false, reason: 'STALE_RESULT' }; const run = link(signal);
-      try { const outcome = await target.navigate(result, index, run.signal); return live() ? outcome : { accepted: false, reason: 'STALE_RESULT' }; } finally { run.release(); }
+      const active = live();
+      if (!active) return { accepted: false, reason: 'STALE_RESULT' }; const run = link(signal);
+      try { const outcome = await active.navigate(result, index, run.signal); return live() ? outcome : { accepted: false, reason: 'STALE_RESULT' }; } finally { run.release(); }
     },
   };
 }

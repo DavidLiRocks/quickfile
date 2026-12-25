@@ -65,6 +65,47 @@ test('external paragraph replacements keep the live anchor, renew search and ret
   expect(await retained!.evaluate(node => node.isConnected)).toBe(false);
 });
 
+test('repeated long document handoffs release the old preview and a partial rebuild on switch', async ({ page }) => {
+  const paragraph = 'Verify the latest version. '.repeat(80);
+  const original = ['# Start', 'Initial text.', ...Array<string>(512).fill(paragraph), 'End here.'].join('\n\n');
+  await openReport(page, original);
+  const body = page.locator(article);
+  const retained = await body.elementHandle();
+  const old = await page.evaluateHandle(() => window.productTest.app().editing!.getSearchTarget()!);
+  const result = await old.evaluateHandle(target => target.search({ text: 'End here.', requestId: 'first', caseSensitive: true }));
+  let latest = original;
+  for (const prefix of ['Revised', 'Longer replacement', 'Final']) {
+    latest = original.replace('Initial', prefix);
+    await replace(page, latest);
+    await expect(body.locator('p').first()).toHaveText(prefix + ' text.');
+    await expect(body.locator('p').last()).toHaveText('End here.');
+    expect(await retained!.evaluate(node => node.isConnected)).toBe(true);
+  }
+  expect(await old.evaluate((target, match) => target.navigate(match, 0), result)).toMatchObject({ accepted: false });
+  // Switch at a mount batch boundary, before the structural change can commit.
+  await page.evaluate(async text => {
+    const t = window.productTest;
+    const staged = new Promise<void>(resolve => {
+      const observer = new MutationObserver(() => {
+        const candidate = document.querySelector('.rw-preview-root > div[inert] .qf-md-preview-content');
+        if (!candidate?.childElementCount) return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(document.querySelector('.rw-preview-root')!, { childList: true, subtree: true });
+    });
+    t.htmlPreviews.externalUpdate('# Rebuild\n\n' + text);
+    await staged;
+    await t.open([t.htmlPreviews.notesId]);
+  }, latest);
+  await expect(body).toContainText('Second document.');
+  await expect(page.locator('.rw-preview-root > div[inert]')).toHaveCount(0);
+  await expect(page.locator('.qf-md-preview-content')).toHaveCount(1);
+  expect(await retained!.evaluate(node => node.isConnected)).toBe(false);
+  await expect.poll(() => page.evaluate(() => window.productTest.resourceTokens().length)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(0);
+});
+
 test('changes to resources or structure rebuild the entire preview with the new destinations', async ({ page }) => {
   await openReport(page);
   const body = page.locator(article);
