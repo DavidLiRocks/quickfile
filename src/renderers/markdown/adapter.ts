@@ -190,15 +190,10 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     }
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
     const math = new Map((this.parsed.math ?? []).map(expression => [expression.id, expression]));
-    if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
-    const stagedWindows = !!this.paragraphs && container.inert;
-    let batch = 0, index = 0, frameStart = stagedWindows ? performance.now() : 0;
-    for (const html of this.parsed.chunks) {
-      const group = this.paragraphs?.at(index++);
-      this.check();
+    const prepareChunk = (html: string): DocumentFragment => {
       let fragment: DocumentFragment;
       try {
-        fragment = group?.clone(html) ?? DOMPurify.sanitize(html, {
+        fragment = DOMPurify.sanitize(html, {
           RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
           ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram', 'data-qf-math'],
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
@@ -221,6 +216,18 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
           }));
         }
       } finally { DOMPurify.removed.length = 0; }
+      return fragment;
+    };
+    if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
+    const stagedWindows = !!this.paragraphs && container.inert;
+    let batch = 0, index = 0, frameStart = stagedWindows ? performance.now() : 0;
+    for (const html of this.parsed.chunks) {
+      const group = this.paragraphs?.at(index++);
+      this.check();
+      // Only byte-identical simple paragraphs can clone a previously
+      // sanitized body. All first occurrences and ordinary chunks use the
+      // complete table and math preparation path.
+      const fragment = group?.clone(html) ?? prepareChunk(html);
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
       this.mountedNodes += count;
