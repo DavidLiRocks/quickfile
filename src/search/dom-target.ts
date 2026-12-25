@@ -6,6 +6,8 @@ import { createPreviewSearchTarget } from './target';
 import { RangeHighlight, revealRange } from './range-highlight';
 
 export interface DomPreviewSearchOptions {
+  /** A renderer may move inline wrappers without replacing or reordering text nodes. */
+  reflow?: { preservesText(record: MutationRecord): boolean; beforeHighlight(first: Text, last: Text): void };
   highlight?: { show(range: Range): boolean; clear(): void; dispose(): void };
   root: HTMLElement; stamp: PreviewStamp; signal?: AbortSignal; isCurrent?(): boolean; exclude?: string;
 }
@@ -19,6 +21,7 @@ export function createDomPreviewSearchTarget(options: DomPreviewSearchOptions): 
     const element = record.target.nodeType === 1 ? record.target as Element : record.target.parentElement;
     if (element?.closest(excluded)) return false;
     if (record.type === 'childList') {
+      if (options.reflow?.preservesText(record)) return false;
       const nodes = [...record.addedNodes, ...record.removedNodes];
       if (nodes.length && nodes.every(node => node.nodeType === 1 && (node as Element).matches(excluded))) return false;
     }
@@ -75,6 +78,7 @@ export function createDomPreviewSearchTarget(options: DomPreviewSearchOptions): 
       if (location.kind !== 'dom') return { accepted: false, reason: 'INVALID_LOCATION' };
       const first = textPieceAt(pieces, location.from), last = textPieceAt(pieces, location.to, true);
       if (!first || !last || !first.node.isConnected || !last.node.isConnected || first.node.data !== first.value || last.node.data !== last.value) return { accepted: false, reason: 'STALE_TEXT' };
+      options.reflow?.beforeHighlight(first.node, last.node);
       const range = options.root.ownerDocument.createRange(); range.setStart(first.node, location.from - first.start); range.setEnd(last.node, location.to - last.start);
       revealRange(range, options.root); signal.throwIfAborted();
       return highlight.show(range) ? { accepted: true } : { accepted: false, reason: 'MATCH_NOT_VISIBLE' };

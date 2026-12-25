@@ -26,7 +26,18 @@ const minimalSVG = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"
 const activeSVG = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3" onload="window.__markdownPwned=true"><script>window.__markdownPwned=true</script><image href="https://evil.test/svg"/></svg>';
 const svgSource = `# Markdown SVG\n\n![embedded SVG](data:image/svg+xml;base64,${btoa(minimalSVG)})\n\n![encoded SVG](data:image/svg+xml,${encodeURIComponent(minimalSVG)})\n\n![sanitized SVG](data:image/svg+xml;base64,${btoa(activeSVG)})\n\n![script](javascript:alert(1))\n\n![invalid MIME](data:text/html;base64,ZXZpbA==)\n\n![remote](https://evil.test/remote.png)`;
 const source = location.search.includes('markdown-svg') ? svgSource : location.search.includes('embedded') ? `# Embedded\n\n![embedded](${embeddedPNG})\n\n<img alt="svg candidate" src="data:image/svg+xml,%3Csvg%3E%3C/svg%3E">\n\n<img alt="invalid mime" src="data:text/html,evil"><img alt="remote" src="https://evil.test/no.png">` : location.search.includes('security') ? `# Safe\n\n![remote](https://evil.test/markdown.png)\n\n<div id="forged" style="background:url(https://evil.test/css)"><img src="https://evil.test/raw.png" onerror="window.__markdownPwned=true"><iframe src="https://evil.test/frame"></iframe><script>window.__markdownPwned=true</script><svg onload="window.__markdownPwned=true"><image href="https://evil.test/svg"/></svg><h1>HTML heading</h1></div>\n\n[external](https://evil.test/link)` : normalSource;
-const data = new TextEncoder().encode(source);
+const dense = () => [
+  '# Repeat', '', '[jump][destination]', '',
+  'one **bold** run\n\nan *italic* run\n\n'.repeat(2400),
+  '> quoted list', '>', '> 1. start', '>    - nested', '> 2. finish', '',
+  '| name | value |', '| --- | ---: |', '| cell | $x^2$ |', '',
+  '```txt', '# Repeat', '   preserve', '```', '',
+  'one **bold** run\n\nan *italic* run\n\n'.repeat(2400),
+  '## Repeat', '', '![test][picture]', '', '$$y+z$$', '',
+  'one **bold** run\n\nan *italic* run\n\n'.repeat(100),
+  '[destination]: #repeat-1', '[picture]: ./image.svg',
+].join('\n');
+const data = new TextEncoder().encode(location.search.includes('dense') ? dense() : source);
 const abort = new AbortController();
 const events: RendererEvent[] = [];
 let reads = 0; let leases = 0; let releases = 0; let imageRequests = 0;
@@ -87,6 +98,7 @@ const headings = () => {
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 window.markdownFixture = {
   ready: true,
+  search: () => adapter.getSearchTarget(),
   capture: () => adapter.capture(),
   restore: (state: ViewState) => adapter.restore(state),
   headings,
@@ -100,7 +112,7 @@ window.markdownFixture = {
     // deterministically, without depending on a nondeterministic GC/RSS sample.
     const owned = adapter as unknown as Record<string, unknown>;
     return {
-      retained: ['parsed', 'input', 'context', 'parser', 'root', 'body', 'source', 'preview', 'content', 'sourceText', 'gutter', 'syncInput', 'divider'].filter(key => owned[key] !== undefined),
+      retained: ['parsed', 'paragraphs', 'input', 'context', 'parser', 'root', 'body', 'source', 'preview', 'content', 'sourceText', 'gutter', 'syncInput', 'divider'].filter(key => owned[key] !== undefined),
       blocks: (owned.map as { blocks: readonly unknown[] }).blocks.length,
       headings: (owned.headingPositions as readonly unknown[]).length,
       decoded: (owned.decodedNodes as Map<string, number>).size,
@@ -149,7 +161,7 @@ window.markdownFixture = {
 declare global {
   interface Window {
     markdownFixture: {
-      ready: boolean; capture(): ViewState; restore(state: ViewState): Promise<void>;
+      ready: boolean; search(): ReturnType<typeof adapter.getSearchTarget>; capture(): ViewState; restore(state: ViewState): Promise<void>;
       headings(): { id: string; label: string; line: number }[];
       navigate(index: number): Promise<void>; sync(enabled: boolean): void;
       releaseImages(): void; dispose(): Promise<void>; abort(): void;

@@ -410,3 +410,58 @@ for (const sync of [true, false]) test(`real Host EOF outline target survives so
   expect(await visible()).toBe(false);
   await page.evaluate(() => window.markdownNavigationHostFixture.dispose());
 });
+
+test('dense windows retain global references, block boundaries and search ranges after reflow', async ({ page }) => {
+  await page.goto('/tests/markdown/fixture.html?dense');
+  await page.waitForFunction(() => window.markdownFixture?.ready);
+  const article = page.locator('.qf-md-preview-content');
+  const headings = await page.evaluate(() => window.markdownFixture.headings());
+  expect(headings.map(h => h.label)).toEqual(['Repeat', 'Repeat']);
+  expect(headings[0].id).not.toBe(headings[1].id);
+  await expect(article.locator('blockquote ol > li')).toHaveCount(2);
+  await expect(article.locator('blockquote ol ul li')).toHaveText('nested');
+  await expect(article.locator('.qf-md-table-scroll table td.qf-md-align-right .katex')).toHaveCount(1);
+  expect(await article.locator('pre code').textContent()).toBe('# Repeat\n   preserve\n');
+  await expect(article.locator('.qf-md-math-display .katex')).toHaveCount(1);
+  await article.getByRole('link', { name: 'jump' }).click();
+  await settle(page);
+  expect(Math.abs(await headingOffset(page, 1))).toBeLessThanOrEqual(2);
+  await page.evaluate(() => window.markdownFixture.releaseImages());
+  await expect(article.locator('img')).toHaveAttribute('src', /^blob:/);
+  await page.setViewportSize({ width: 800, height: 560 });
+  await settle(page);
+  expect(Math.abs(await headingOffset(page, 1))).toBeLessThanOrEqual(2);
+  const result = await page.evaluate(async () => {
+    const fixture = window.markdownFixture, target = fixture.search()!;
+    const found = await target.search({ text: 'one bold run', caseSensitive: true, requestId: 'dense' });
+    const hits = [];
+    for (const index of [0, 2401, 4899, 0]) {
+      const nav = await target.navigate(found, index);
+      await fixture.settled();
+      const active = [...document.querySelectorAll('p strong')].some(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.top > 40 && rect.bottom < innerHeight && node.textContent === 'bold';
+      });
+      hits.push(nav.accepted && active && !!document.querySelector('[data-qf-search-overlay] span'));
+    }
+    await fixture.dispose();
+    return { hits, count: found.matches.length, truncated: found.truncated, stale: await target.navigate(found, 0),
+      retained: fixture.disposalAudit().retained, releases: fixture.stats().releases };
+  });
+  expect(result).toEqual({ hits: [true, true, true, true], count: 4900, truncated: false,
+    stale: { accepted: false, reason: 'STALE_RESULT' }, retained: [], releases: 1 });
+});
+
+test('switching revisions during a dense mount discards the unfinished window', async ({ page }) => {
+  await page.goto('/tests/markdown/capacity-fixture.html');
+  await page.waitForFunction(() => window.markdownCapacityFixture?.ready);
+  await page.evaluate(() => window.markdownCapacityFixture.start('dense'));
+  await page.waitForFunction(() => window.markdownCapacityFixture.stats().phase === 'mount' &&
+    !!document.querySelector('.qf-md-preview-content strong'));
+  await page.evaluate(() => window.markdownCapacityFixture.start('plain'));
+  await page.evaluate(() => window.markdownCapacityFixture.done());
+  expect((await page.evaluate(() => window.markdownCapacityFixture.stats())).interruptions).toContain('mount');
+  await expect(page.locator('.qf-md-preview-content')).toHaveCount(1);
+  await expect(page.locator('.qf-md-preview h1')).toHaveText('Ordinary document');
+  await expect(page.locator('.qf-md-preview strong')).toHaveCount(0);
+});

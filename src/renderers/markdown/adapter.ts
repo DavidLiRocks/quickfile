@@ -8,6 +8,7 @@ import { BlockMap } from './block-map';
 import { LayoutAnchor } from './layout-anchor';
 import { MarkdownLayoutFailure } from './layout-budget';
 import { abortError, clamp, type MeasuredBlock, type ParsedMarkdown } from './model';
+import { ParagraphWindows } from './paragraph-window';
 import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
@@ -81,6 +82,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private readonly links = new Map<string, string>();
   private readonly diagramHandles = new Map<string, MarkdownDiagramHandle>();
   private mountedNodes = 0;
+  private paragraphs?: ParagraphWindows;
   private readonly decodedNodes = new Map<string, number>();
   private splitDragging = false;
   private effectiveSplitRatio = 0.5;
@@ -188,12 +190,14 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     }
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
     const math = new Map((this.parsed.math ?? []).map(expression => [expression.id, expression]));
-    let batch = 0;
+    if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
+    let batch = 0, index = 0;
     for (const html of this.parsed.chunks) {
+      const group = this.paragraphs?.at(index++);
       this.check();
       let fragment: DocumentFragment;
       try {
-        fragment = DOMPurify.sanitize(html, {
+        fragment = group?.clone(html) ?? DOMPurify.sanitize(html, {
           RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
           ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram', 'data-qf-math'],
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
@@ -223,6 +227,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       if (paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph)) {
         paragraph.setAttribute('data-qf-spaced', '');
       }
+      group?.register(paragraph as HTMLElement);
       if (batch + count < 600) {
         content.appendChild(fragment); batch += count;
         continue;
@@ -270,6 +275,13 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   getSearchTarget(): PreviewSearchTarget | null {
     if (!this.alive() || !this.interactive || !this.content || !this.preview) return null;
     return this.searchTarget ??= createDomPreviewSearchTarget({ root: this.content,
+      reflow: this.paragraphs && {
+        preservesText: record => this.paragraphs?.rewraps(record) ?? false,
+        beforeHighlight: (first, last) => {
+          this.cancelNavigation();
+          this.paragraphs?.pin(first, last, this.preview!);
+        },
+      },
       stamp: this.previewStamp ?? { documentId: this.context!.documentId, rendererGeneration: this.context!.generation, bufferRevision: 0, requestId: `md-${this.context!.generation}` },
       signal: this.abort.signal, isCurrent: () => this.alive() && this.interactive });
   }
@@ -323,7 +335,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.root = undefined; this.body = undefined; this.source = undefined; this.preview = undefined; this.content = undefined;
     this.sourceViewport = undefined; this.sourceText = undefined; this.gutter = undefined; this.syncInput = undefined; this.divider = undefined;
     this.map = new BlockMap([], this.lineHeight, 0, 0); this.headingPositions = []; this.decodedNodes.clear();
-    this.mountedNodes = 0; this.needMeasure = false; this.needSync = false; this.splitDragging = false;
+    this.paragraphs = undefined; this.mountedNodes = 0; this.needMeasure = false; this.needSync = false; this.splitDragging = false;
     this.layoutSize = ''; this.publishedState = '';
     // Keep the small last ViewState for synchronous capture() after disposal.
     return this.disposal;
@@ -556,6 +568,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private measure(): void {
     if (!this.parsed || !this.content || this.measuring) return; this.measuring = true;
     try {
+      this.paragraphs?.measure(this.content);
       const contentTop = this.content.getBoundingClientRect().top;
       const edges = new Map<string, { top: number; bottom: number }>();
       for (const [id, node] of this.nodes) { const rect = node.getBoundingClientRect(); edges.set(id, { top: rect.top - contentTop, bottom: rect.bottom - contentTop }); }
@@ -634,6 +647,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private updateState(publish: boolean): void {
     if (!this.preview || !this.alive()) return;
     this.reconcileLayout();
+    this.paragraphs?.update(this.preview);
     const next = this.readState(); this.state = next;
     this.rememberPosition();
     const pane = this.readingPane(); const y = (pane === 'source' ? this.sourceGeometry().scrollTop : this.preview!.scrollTop) + 1;

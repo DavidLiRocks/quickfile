@@ -1,0 +1,133 @@
+import { PARAGRAPH_WINDOW, simpleParagraph } from './paragraph-budget';
+
+interface Run {
+  paragraph: HTMLElement;
+  text: Text;
+  wrapper?: Element;
+}
+
+/** Only the inline wrappers move. Stable paragraph boxes, text nodes, selection
+ * endpoints, link targets and block IDs stay in document order. No background
+ * parsing, detached rendering tree or additional node allocation on scroll. */
+class ParagraphWindow {
+  private readonly runs: Run[] = [];
+  private readonly active = new Set<Run>();
+  private key?: string;
+  private height = 0;
+  constructor(private readonly variable: string, private readonly owners: WeakSet<Node>) {}
+
+  // Clone only the DOMPurify result of a byte-identical body. The parser's
+  // block ID is the only varying attribute. Recheck both on the DOM side.
+  clone(html: string): DocumentFragment | undefined {
+    const match = simpleParagraph.exec(html);
+    if (!match || (this.key !== undefined && match[2] !== this.key)) throw new Error('INVALID_PARAGRAPH_WINDOW');
+    this.key = match[2];
+    const first = this.runs[0];
+    if (!first) return;
+    const fragment = first.paragraph.ownerDocument.createDocumentFragment();
+    const paragraph = first.paragraph.cloneNode(false) as HTMLElement;
+    paragraph.dataset.qfNode = match[1];
+    paragraph.style.height = `var(${this.variable}, auto)`;
+    const expanded = this.runs.length < PARAGRAPH_WINDOW;
+    for (const child of first.paragraph.childNodes) {
+      const node = child === first.wrapper && !expanded ? first.text : child;
+      paragraph.append(node.cloneNode(true));
+    }
+    fragment.append(paragraph);
+    return fragment;
+  }
+
+  register(paragraph: HTMLElement): void {
+    const wrapper = paragraph.firstElementChild ?? undefined;
+    const first = this.runs[0];
+    const text = wrapper ? wrapper.firstChild : paragraph.childNodes[first?.wrapper?.previousSibling ? 1 : 0];
+    if (paragraph.localName !== 'p' || text?.nodeType !== Node.TEXT_NODE ||
+        (!first && (!wrapper || wrapper.childNodes.length !== 1 || paragraph.childElementCount !== 1))) {
+      throw new Error('INVALID_PARAGRAPH_WINDOW');
+    }
+    const run = { paragraph, text: text as Text, wrapper };
+    this.runs.push(run);
+    this.owners.add(paragraph); this.owners.add(text);
+    if (wrapper) { this.owners.add(wrapper); this.active.add(run); }
+  }
+
+  measure(root: HTMLElement): void {
+    // All occurrences are identical top-level paragraphs at the same width.
+    // Preserve exact wrapping height even when the inline weight changes.
+    // A viewport-relative DOMRect loses subpixel precision near EOF. A small
+    // rounding error here accumulates over thousands of identical boxes.
+    const height = Number.parseFloat(getComputedStyle(this.runs[0].paragraph).height);
+    if (height > 0 && this.height !== height) {
+      this.height = height;
+      root.style.setProperty(this.variable, `${height}px`);
+    }
+  }
+
+  update(box: DOMRect, pinned: readonly Node[]): void {
+    if (!box.height) return;
+    const runs = this.runs;
+    let lo = 0, hi = runs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (runs[mid].paragraph.getBoundingClientRect().bottom < box.top) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo === runs.length || runs[lo].paragraph.getBoundingClientRect().top > box.bottom) return;
+    // Keep one size reference, up to two selection and two search endpoints.
+    const keep = new Set<Run>([runs[0]]);
+    for (const run of this.active) if (pinned.some(node => run.paragraph.contains(node))) keep.add(run);
+    const from = Math.max(0, lo - 8);
+    const end = Math.min(runs.length, from + PARAGRAPH_WINDOW - 5);
+    for (let i = from; i < end; i++) {
+      if (i >= lo && runs[i].paragraph.getBoundingClientRect().top > box.bottom + box.height) break;
+      keep.add(runs[i]);
+    }
+    const available = [...this.active].filter(run => !keep.has(run));
+    for (const run of keep) {
+      if (run.wrapper) continue;
+      const previous = available.pop()!;
+      const wrapper = previous.wrapper!;
+      wrapper.replaceWith(previous.text);
+      previous.wrapper = undefined;
+      this.active.delete(previous);
+      run.text.replaceWith(wrapper);
+      wrapper.append(run.text);
+      run.wrapper = wrapper;
+      this.active.add(run);
+    }
+  }
+}
+
+export class ParagraphWindows {
+  private readonly list: ParagraphWindow[];
+  private readonly chunks = new Map<number, ParagraphWindow>();
+  private readonly owners = new WeakSet<Node>();
+  private match: Text[] = [];
+
+  constructor(groups: number[][]) {
+    this.list = groups.map((indices, i) => {
+      const group = new ParagraphWindow(`--qf-md-run-${i}`, this.owners);
+      for (const index of indices) this.chunks.set(index, group);
+      return group;
+    });
+  }
+  at(index: number): ParagraphWindow | undefined { return this.chunks.get(index); }
+  measure(root: HTMLElement): void { for (const group of this.list) group.measure(root); }
+  update(preview: HTMLElement): void {
+    const box = preview.getBoundingClientRect();
+    const selection = preview.ownerDocument.getSelection();
+    const pinned: Node[] = [...this.match];
+    if (selection?.anchorNode && selection.focusNode && !selection.isCollapsed) pinned.push(selection.anchorNode, selection.focusNode);
+    for (const group of this.list) group.update(box, pinned);
+  }
+  pin(first: Text, last: Text, preview: HTMLElement): void {
+    this.match = [first, last];
+    if (first.parentElement && this.owners.has(first.parentElement)) {
+      first.parentElement.scrollIntoView({ block: 'center', behavior: 'instant' });
+      this.update(preview);
+    }
+  }
+  rewraps(record: MutationRecord): boolean {
+    return this.owners.has(record.target) && [...record.addedNodes, ...record.removedNodes].every(node => this.owners.has(node));
+  }
+}
