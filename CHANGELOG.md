@@ -12,6 +12,44 @@
 - Removed sharing with AI agents, including their background tasks and
   result import. The sharing opt-in and document history are preserved.
 
+## [0.4.4] - 2026-12-25
+
+### Added
+
+- Open the macOS print panel from an interactive HTML report's Print button.
+  The print snapshot supports up to 20 MiB and omits external resources and
+  canvas drawings.
+- Zoom documents from 50% to 200% with **Command-Plus** and **Command-Minus**.
+  Each file in the sidebar keeps its zoom or PDF fit mode across restarts.
+- Copy a saved file to the clipboard, or copy rendered HTML text and selectable
+  text across all pages of a PDF.
+
+### Changed
+
+- **Command-0** resets zoom to 100%. Use **Option-Command-0** for the Markdown
+  Body style.
+- **Share with (Beta)** now shows known messaging apps while refreshing the
+  list. Share saved files from the title bar.
+
+### Removed
+
+- Removed AI agent actions and sharing from text selections.
+
+### Fixed
+
+- Display native MathML formulas in local HTML previews.
+- Keep the Markdown outline steady when switching files and focus the active
+  document when entering macOS full screen.
+
+### Security
+
+- Switching saved HTML versions re-enables scripts, including when returning
+  to **Current version**. Remote scripts can read the preview. Open only
+  trusted reports and choose **Return to Static Preview** to stop scripts
+  and remote loading for the selected version.
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.4) · [Release notes](docs/specs/0.4.4/release-notes.md) · [Release status](docs/release-status.md)
+
 ## [0.4.3] - 2026-12-21
 
 ### Added
@@ -179,5 +217,6 @@
 System integration and distribution status must be verified for the final
 installer. Experimental measurements are not release acceptance results.
 
+[0.4.4]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.1...v0.4.2

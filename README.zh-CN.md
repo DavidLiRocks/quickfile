@@ -31,6 +31,18 @@
 右击顶部文件名可以复制路径或在 Finder 中显示文件。第二排工具栏随文件类型和视图切换，
 Markdown 和 HTML 按「源文、双栏、预览」排列。PDF 可单独选择「适合宽度」或「适合整页」。
 
+在 Markdown 和 PDF 预览中，将鼠标移到正文左侧的短线上即可查看大纲。点击标题可跳转并收起大纲，也可以用图钉将它固定在左侧。
+
+在 HTML 预览或双栏视图中，点击工具栏的「文档大纲」按钮，在预览区左侧打开大纲栏。
+网页会为大纲让出空间，跳转后大纲保持展开。再次点击按钮，网页恢复全宽。
+专注模式下，将鼠标悬停在右上角的退出按钮上，大纲按钮会出现在它左侧。
+
+编辑 Markdown 或 HTML 源文时，按 **⌥⌘K**（Windows：**Ctrl+K**）可插入链接。
+编辑 HTML 或支持格式化的代码时，选择**格式 → 格式化源文**，
+或按 **⌥⇧F**（Windows：**Alt+Shift+F**）即可格式化全文。格式化可以一次撤销，保存后才会写入磁盘。
+
+## 0.4.4 新功能
+
 在工具栏选择「复制 → 复制纯文本」，可复制 HTML 渲染后的文字或 PDF 各页的可选文字。
 没有文字层的扫描页无法提取文字。所有支持的文件类型都可以选择「复制文件」，然后粘贴到
 Finder 或其他应用中。复制的是磁盘上的文件，如需包含最新编辑，请先保存。
@@ -46,23 +58,9 @@ Finder 或其他应用中。复制的是磁盘上的文件，如需包含最新�
 侧栏和工具栏大小不变。PDF 保留原有的缩放控件，100% 指实际大小，不是「适合宽度」或「适合整页」。
 在 Markdown 中，可用 `⌥⌘0` 将段落设为「正文」。
 
-在 Markdown 和 PDF 预览中，将鼠标移到正文左侧的短线上即可查看大纲。点击标题可跳转并收起大纲，也可以用图钉将它固定在左侧。
-
-在 HTML 预览或双栏视图中，点击工具栏的「文档大纲」按钮，在预览区左侧打开大纲栏。
-网页会为大纲让出空间，跳转后大纲保持展开。再次点击按钮，网页恢复全宽。
-专注模式下，将鼠标悬停在右上角的退出按钮上，大纲按钮会出现在它左侧。
-
-编辑 Markdown 或 HTML 源文时，按 **⌥⌘K**（Windows：**Ctrl+K**）可插入链接。
-编辑 HTML 或支持格式化的代码时，选择**格式 → 格式化源文**，
-或按 **⌥⇧F**（Windows：**Alt+Shift+F**）即可格式化全文。格式化可以一次撤销，保存后才会写入磁盘。
-
-## 0.4.2 新功能
-
-在版本历史中只读预览旧版 PDF，点击「当前版本」即可切回。首次使用时，打开第二个不同的文件后，左侧栏会自动展开。大纲按文档内容显隐，手动切换侧栏后会记住选择。
-
 **分享（测试版）默认关闭**。在「设置 → 分享至」开启后，可从标题栏用微信分享已保存的完整文件，或将文件卡片拖入飞书或 Teams 会话。选中文字时不会出现分享入口。请在目标应用内确认收件人并发送。
 
-[0.4.2 使用说明](docs/specs/0.4.2/README.md) · [演示文档、Markdown、Mermaid、外观和更新改进](docs/specs/0.4.2/release-notes.md)
+[HTML · MathML · Print](docs/0.5/implementation/diagrams/html-print.png) · [QuickFile 0.4.4 release notes](docs/specs/0.4.4/release-notes.md)
 
 ## HTML 交互预览
 
@@ -77,11 +75,9 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本，支持�
 
 ## 安装
 
-[QuickFile 0.4.3 release notes](docs/specs/0.4.3/release-notes.md)
-
 支持 **macOS 13+ / Apple Silicon**。下载已通过 Apple 公证的
-[0.4.3 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/QuickFile_0.4.3_aarch64.dmg)。
-0.4.0–0.4.2 用户可通过应用内更新升级。
+[0.4.4 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg)。
+0.4.0–0.4.3 用户可通过应用内更新升级。
 安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 

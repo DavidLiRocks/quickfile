@@ -10,6 +10,7 @@
 - [Preview history and automatic reading-list updates](preview-history.md)
 - [Repository and local installation cleanup](cleanup.md)
 - [Changelog](../CHANGELOG.md)
+- [0.4.4 release notes](specs/0.4.4/release-notes.md)
 - [0.4.3 release notes](specs/0.4.3/release-notes.md)
 - [0.4.2 PDF history, sidebars and file sharing](specs/0.4.2/README.md) · [Release notes](specs/0.4.2/release-notes.md)
 - [0.4.1 and Share with Beta](specs/0.4.1/README.md) · [Release notes](specs/0.4.1/release-notes.md)
