@@ -68,6 +68,7 @@ let holdProbe: Promise<void> | undefined, releaseProbe: (() => void) | undefined
 let gate: { pending: string | null; canceled: Set<string>; allowed: boolean } | undefined;
 let cancelReply: 'normal' | 'reject' | 'hang' = 'normal', holdNativeCommit = false;
 const heldNativeCommits: { id: string; resolve(): void; reject(cause: unknown): void }[] = [];
+const finishAttempts: { id: string; exit: boolean }[] = [];
 let lostAfterCommit = false;
 let failRead = '', failResources = false, failSession = false, failFinish = false, unknownSave = false;
 let picker: RegistrationBatch = { successes: [], failures: [] }, reselected: string | null = null;
@@ -281,12 +282,13 @@ const client = {
     return { committedRevision: snapshot.revision };
   },
   async setWindowSize(width: number, height: number, fitScreen = false) { counts.windowSizes.push({ width, height, fitScreen }); }, async finishClose(id: string, exit: boolean) {
+    finishAttempts.push({ id, exit });
     if (failFinish) throw 'WINDOW_BUSY';
     if (gate) {
       if (!exit && gate.canceled.has(id)) return;
       if (gate.pending !== id) throw new ReaderFailure(readerError('TOKEN_EXPIRED', 'close-gate'));
-      if (exit && holdNativeCommit) return new Promise<void>((resolve, reject) => { heldNativeCommits.push({ id, resolve, reject }); });
-      if (exit) { gate.allowed = true; gate.pending = null; }
+      if (exit && holdNativeCommit) await new Promise<void>((resolve, reject) => { heldNativeCommits.push({ id, resolve, reject }); });
+      else if (exit) { gate.allowed = true; gate.pending = null; }
       else { gate.pending = null; gate.canceled.add(id); const mode = cancelReply; cancelReply = 'normal'; if (mode === 'reject') throw new Error('Cancel executed; ACK lost'); if (mode === 'hang') return new Promise<void>(() => {}); }
     }
     counts.finish.push(exit);
@@ -462,6 +464,7 @@ const testing = {
   holdSystemList: (hold: boolean) => { if (hold) listGate = new Promise(resolve => { releaseList = resolve; }); else { releaseList?.(); listGate = undefined; } },
   systemOpen: (ids: string[]) => { for (const id of ids) docs.set(id, { ...docs.get(id)!, registrationId: crypto.randomUUID() }); queue.push({ eventId: crypto.randomUUID(), sequence: ++eventSequence, origin: 'system', batch: batch(ids) }); wake(); },
   nativeClose: (id: string) => { gate ??= { pending: null, canceled: new Set(), allowed: false }; gate.pending = id; void app.requestClose(id); },
+  finishAttempts: () => structuredClone(finishAttempts),
   cancelReply: (mode: 'normal' | 'reject' | 'hang') => { cancelReply = mode; }, holdNativeCommit: (hold: boolean) => { holdNativeCommit = hold; },
   releaseNativeCommits: () => { for (const held of heldNativeCommits.splice(0)) { if (gate?.pending === held.id) { gate.pending = null; gate.allowed = true; held.resolve(); } else held.reject(new ReaderFailure(readerError('TOKEN_EXPIRED', 'late-close'))); } },
   closeGate: () => gate ? { pending: gate.pending, canceled: [...gate.canceled], allowed: gate.allowed, held: heldNativeCommits.length } : null,
