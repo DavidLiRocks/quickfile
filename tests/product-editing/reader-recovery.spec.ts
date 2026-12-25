@@ -21,6 +21,39 @@ test('a page limit shows the PDF error in the reading pane and reloads the corre
   await expect(status).toBeHidden();
 });
 
+for (const cancel of [false, true]) {
+  test(`quit cancels a stalled PDF read and ${cancel ? 'restores the PDF after cancellation' : 'releases the pending lease before exit'}`, async ({ page }) => {
+    await page.evaluate(() => {
+      window.productTest.history.hold('pdf:range');
+      window.productTest.samplePdf(3);
+      return window.productTest.open(['pdf']);
+    });
+    await expect.poll(() => page.evaluate(() => window.productTest.history.pdfReads())).toBe(1);
+    await page.evaluate(cancel => {
+      window.productTest.failSession(cancel);
+      window.productTest.nativeClose('pdf-quit');
+    }, cancel);
+    await expect.poll(() => page.evaluate(() => window.productTest.history.pdfReads()), { timeout: 3000 }).toBe(0);
+    if (cancel) {
+      await expect(page.getByRole('button', { name: 'Cancel Quit' })).toBeVisible();
+      await page.evaluate(() => {
+        window.productTest.failSession(false);
+        window.productTest.samplePdf(4);
+        window.productTest.history.release('pdf:range');
+      });
+      await page.getByRole('button', { name: 'Cancel Quit' }).click();
+      await expect(page.locator('.rw-page-button')).toHaveText('1 / 4');
+      await expect(page.locator('.qf-pdf-text').first()).toContainText('QuickFile PDF page 1');
+      expect(await page.evaluate(() => window.productTest.closeGate()!.canceled)).toEqual(['pdf-quit']);
+      expect(await page.evaluate(() => window.productTest.history.pdfReads())).toBe(1);
+    } else {
+      await expect.poll(() => page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(true);
+      await page.evaluate(() => window.productTest.history.release('pdf:range'));
+      await expect(page.locator('.qf-pdf-canvas')).toHaveCount(0);
+    }
+  });
+}
+
 test('over-budget Markdown opens the full current source and can find its tail without changing disk', async ({ page }) => {
   const body = '# Dense\n\n' + '- **value** [link](#dense)\n'.repeat(12_000) + '\nTailMarker';
   await page.evaluate(text => {

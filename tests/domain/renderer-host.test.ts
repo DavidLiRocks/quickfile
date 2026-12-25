@@ -15,13 +15,13 @@ function read(entry: DocumentEntry): AuthorizedRead {
   };
 }
 
-function adapter() {
+function adapter(kind: 'markdown' | 'pdf' = 'markdown') {
   let context: RenderContext | undefined;
   const value = {
     prepare: vi.fn(async (_input, ctx: RenderContext) => { context = ctx; }),
     mount: vi.fn(async () => {}),
     restore: vi.fn(async () => {}),
-    capture: vi.fn(() => ({ ...defaultViewState('markdown'), sourceLine: 41 })),
+    capture: vi.fn(() => kind === 'pdf' ? defaultViewState('pdf') : { ...defaultViewState('markdown'), sourceLine: 41 }),
     getOutline: vi.fn(() => [{ id: 'heading', label: 'Heading', level: 1,
       target: { kind: 'markdown' as const, blockId: 'b', sourceLine: 0 }, children: [] }]),
     navigate: vi.fn(async () => {}),
@@ -53,6 +53,40 @@ function harness(adapters = [adapter(), adapter(), adapter()]) {
 }
 
 describe('RendererHost generations and ownership', () => {
+  it('cancels an initial PDF before a delayed read returns and releases its late lease once', async () => {
+    const h = harness();
+    const entry: DocumentEntry = { ...h.entries[0], kind: 'pdf', viewState: defaultViewState('pdf') };
+    const late = deferred<AuthorizedRead>();
+    h.open.mockImplementationOnce(() => late.promise);
+    const opening = h.host.activate(entry, 1);
+    const cleanup = h.host.cancelInitialPdf();
+    expect(cleanup).toBeDefined();
+    await cleanup;
+    expect(h.host.cancelInitialPdf()).toBeUndefined();
+    await h.host.dispose();
+    const lease = read(entry);
+    late.resolve(lease);
+    await opening;
+    expect(lease.dispose).toHaveBeenCalledOnce();
+    expect(h.factory).not.toHaveBeenCalled();
+    expect(h.events).toEqual([]);
+  });
+
+  it('leaves a committed PDF and its replacement intact during initial-load cancellation', async () => {
+    const h = harness([adapter('pdf'), adapter('pdf')]);
+    const entry: DocumentEntry = { ...h.entries[0], kind: 'pdf', viewState: defaultViewState('pdf') };
+    await h.host.activate(entry, 1);
+    const body = h.visible;
+    const replacing = h.host.reload(entry, 2);
+    expect(h.host.cancelInitialPdf()).toBeUndefined();
+    expect(h.visible).toBe(body);
+    await replacing;
+    expect(h.events.at(-1)).toMatchObject({ type: 'ready', generation: 2 });
+    await h.host.dispose();
+    for (const lease of h.reads) expect(lease.dispose).toHaveBeenCalledOnce();
+    expect(h.diagnostics).toEqual([]);
+  });
+
   it('rejects out-of-order lease successes and failures without creating stale adapters', async () => {
     const h = harness();
     const first = deferred<AuthorizedRead>();

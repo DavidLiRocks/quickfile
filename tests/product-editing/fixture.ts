@@ -244,7 +244,11 @@ const client = {
     reads.set(readToken, { id: documentId, bytes });
     return { documentId, generation, readToken, kind: docs.get(documentId)!.kind, sizeBytes: bytes.length, modifiedMs: 0, resourceRootLabel: 'fixture' };
   },
-  async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
+  async readRange(token: string, offset: number, length: number) {
+    const read = reads.get(token)!;
+    if (read.id === 'pdf') await historyDelays.get('pdf:range')?.promise;
+    return read.bytes.slice(offset, offset + length).buffer;
+  },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
   async reselectDocument(source: string) {
     reselection.picked.push(source);

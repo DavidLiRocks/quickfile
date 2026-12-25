@@ -104,6 +104,7 @@ export class AppController {
   private closeRequestId?: string;
   private closeEpoch = 0;
   private closeReaderBarrier?: Promise<void>;
+  private interruptedPdf = false;
   private closePreviewCleanup?: Promise<void>;
   private closeCleanup?: Promise<void>;
   private closeCancelRequested = false;
@@ -1264,6 +1265,13 @@ export class AppController {
     this.settingsSessionOnly = false;
     this.closing = true; this.share?.setClosing(true); this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
+      // A stalled PDF can outlive the close deadline. Wait for its owned
+      // cleanup instead of its first paint, and reopen if the user stays.
+      const cleanup = this.host.cancelInitialPdf();
+      if (cleanup) {
+        this.interruptedPdf = true;
+        this.readerTask = cleanup;
+      }
       await this.stopBulk(requestId);
       await this.waitComposition();
       if (!this.currentClose(requestId, epoch)) return;
@@ -1405,8 +1413,9 @@ export class AppController {
       this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit(); this.share?.setClosing(false);
       const active = this.active();
       if (!this.external) this.watchDocument(active);
-      const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
+      const refresh = this.interruptedPdf || !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
         || !!active && active.kind !== 'pdf' && !this.editing!.session.buffers.has(active.id);
+      this.interruptedPdf = false;
       this.closeCommitted = false; this.closeRequestId = undefined;
       this.closeCancelRequested = false; this.closeCancelConfirmed = false; this.closeCommitFence = undefined;
       // TextSession retains unresolved baseline releases; future closes still flush them.

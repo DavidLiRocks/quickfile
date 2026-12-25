@@ -117,6 +117,15 @@ export class RendererHost {
     this.releaseCommitted();
   }
 
+  /** An initial PDF has no committed position to capture. Retained reloads
+   * and history previews keep their existing owner until close commits. */
+  cancelInitialPdf(): Promise<void> | undefined {
+    const run = this.pending;
+    if (this.committed || run?.entry.kind !== 'pdf') return;
+    this.pending = null;
+    return this.disposeRun(run);
+  }
+
   capture(): ViewState | null {
     return this.committed ? this.captureRun(this.committed) : null;
   }

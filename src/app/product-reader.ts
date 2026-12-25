@@ -152,6 +152,10 @@ export class ProductReader {
     if (target) this.find?.open(target); else this.editing?.workspace.showFeedback('当前预览尚未就绪，暂不可检索。');
   }
   closeFind(): void { this.find?.close(false); }
+  cancelInitialPdf(): Promise<void> | undefined {
+    if (this.active?.entry.kind !== 'pdf') return;
+    return this.binary.cancelInitialPdf();
+  }
   private async pdfCommand(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<void> {
     if (this.active?.entry.id !== documentId || this.active.entry.kind !== 'pdf') return;
     const result = await this.binary.command(command === 'go-to-page' ? { type: command, page: value ?? 1 }
