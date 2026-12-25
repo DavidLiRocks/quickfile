@@ -126,6 +126,150 @@ fn save(
 }
 
 #[test]
+fn large_html_pages_keep_utf8_boundaries_and_reject_changes() {
+    use std::io::{Seek, SeekFrom, Write};
+    let f = Fixture::new();
+    let mut first = vec![b'a'; 65535];
+    first.extend_from_slice("📄中文".as_bytes());
+    first.resize(2 * 65536, b'z');
+    let doc = f.file("paged.html", &first);
+    let mut file = fs::OpenOptions::new().write(true).open(f.root.join("paged.html")).unwrap();
+    file.set_len(MAX_HTML).unwrap();
+    file.seek(SeekFrom::End(0)).unwrap();
+    file.write_all(b"end").unwrap();
+    Broker::validate_explicit_document_path(&f.root.join("paged.html")).unwrap();
+    assert_eq!(f.broker.begin_text_read_with_options(&doc.id, &doc.registration_id, 1, true).unwrap_err(), "FILE_TOO_LARGE");
+    let page = |index, revision: Option<&str>| f.broker.read_html_page(&doc.id, &doc.registration_id, index, revision);
+    let a = page(0, None).unwrap();
+    assert!(a.text.ends_with('📄'));
+    let rev = Some(a.revision.as_str());
+    let b = page(1, rev).unwrap();
+    assert!(b.text.starts_with("中文"));
+    assert_eq!((a.text + &b.text).as_bytes(), first);
+    assert_eq!(page(a.page_count - 1, rev).unwrap().text, "end");
+    assert_eq!(page(a.page_count, rev).unwrap_err(), "RANGE_INVALID");
+    assert_eq!(page(1, None).unwrap_err(), "FILE_CHANGED");
+    assert_eq!(page(2, rev).unwrap_err(), "BINARY_TEXT");
+    assert!(f.broker.read_html_page(&doc.id, "unrelated", 0, None).is_err());
+    file.write_all(b"!").unwrap();
+    assert_eq!(page(1, rev).unwrap_err(), "FILE_CHANGED");
+    let txt = f.file("note.txt", b"note");
+    assert_eq!(f.broker.read_html_page(&txt.id, &txt.registration_id, 0, None).unwrap_err(), "FORMAT_INVALID");
+}
+
+#[test]
+fn large_html_full_read_requires_opt_in_and_cannot_be_saved() {
+    let f = Fixture::new();
+    let doc = f.file("big.html", &vec![b'x'; MAX_HTML_EDIT as usize + 1]);
+    assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 1).unwrap_err(), "FILE_TOO_LARGE");
+    assert_eq!(f.broker.begin(&doc.id, 1).unwrap_err(), "FILE_TOO_LARGE");
+    let read = f.broker.begin_text_read_with_options(&doc.id, &doc.registration_id, 1, true).unwrap();
+    assert!(!read.writable);
+    let request = SaveBeginRequest {
+        document_id: doc.id, registration_id: doc.registration_id, save_operation_id: id().0,
+        base_version: read.base_version, buffer_revision: 1, byte_length: 1,
+        sha256: "0".repeat(64), overwrite_conflict_token: None,
+    };
+    assert!(!matches!(f.broker.begin_document_save(request), Ok(SaveResult::Pending { .. })));
+    f.broker.end(&read.read_token);
+}
+
+#[test]
+fn large_html_is_editable_and_keeps_text_validation_on_reload() {
+    let f = Fixture::new();
+    let path = f.root.join("report.HTM");
+    let mut data = vec![b'x'; 6 * 1024 * 1024];
+    data.extend_from_slice(b"tail");
+    let doc = f.file("report.HTM", &data);
+    let read = f.broker.begin_text_read(&doc.id, &doc.registration_id, 1).unwrap();
+    assert!(read.writable);
+    assert_eq!(read.size_bytes, data.len() as u64);
+    assert_eq!(f.broker.read(&read.read_token, read.size_bytes - 4, 4).unwrap(), b"tail");
+    f.broker.end(&read.read_token);
+    let scope = f.broker.open_document_resources(&doc.id, &doc.registration_id, 1).unwrap();
+    f.broker.close_document_resources(&scope.resource_scope_token);
+    let handle = f.bind(&doc, 1);
+    let candidate = f.probe(&handle, None);
+    assert!(Contract::Probe(candidate.clone()).validate());
+    let ProbeResult::Candidate { lease, probe_token, .. } = candidate else { panic!("candidate required") };
+    assert_eq!(lease.writable, Some(true));
+    assert_eq!(lease.byte_length.0, data.len() as u64);
+    f.broker.release_document_probe(ReleaseProbeRequest {
+        operation_id: id(), document_id: Hash(doc.id.clone()), probe_token,
+    }).unwrap();
+
+    data[6 * 1024 * 1024] = 0;
+    fs::write(&path, &data).unwrap();
+    assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 2).unwrap_err(), "BINARY_TEXT");
+    assert_eq!(f.broker.begin(&doc.id, 2).unwrap_err(), "BINARY_TEXT");
+    fs::write(&path, "<p>Small</p>").unwrap();
+    let ProbeResult::Candidate { lease, probe_token, .. } = f.probe(&handle, None) else { panic!("candidate required") };
+    assert_eq!(lease.writable, Some(true));
+    f.broker.release_document_probe(ReleaseProbeRequest {
+        operation_id: id(), document_id: Hash(doc.id.clone()), probe_token,
+    }).unwrap();
+
+    let file = fs::File::create(&path).unwrap();
+    file.set_len(50 * 1024 * 1024 + 1).unwrap();
+    Broker::validate_explicit_document_path(&path).unwrap();
+    assert_eq!(f.broker.begin_text_read(&doc.id, &doc.registration_id, 3).unwrap_err(), "FILE_TOO_LARGE");
+}
+
+#[test]
+fn pdf_history_records_only_adopted_external_changes_and_retains_the_live_watch_revision() {
+    use crate::broker::document_history::{HistoryListRequest, PdfHistorySelection};
+    let mut f = Fixture::new();
+    f.broker = f.broker.clone().with_document_history(&f.root);
+    let original = b"%PDF-1.7\noriginal\n%%EOF";
+    let doc = f.file("observed.pdf", original);
+    let live = f.broker.begin(&doc.id, 1).unwrap();
+    f.broker.end(&live.read_token);
+    let handle = f.bind(&doc, 1);
+    let replacement = f.root.join("replacement.pdf");
+    fs::write(&replacement, b"%PDF-1.7\nnew\n%%EOF").unwrap();
+    fs::rename(replacement, f.root.join("observed.pdf")).unwrap();
+    let candidate = f.probe(&handle, Some(live.disk_revision));
+    let list = |owner: &str| {
+        f.broker
+            .list_document_history(HistoryListRequest {
+                document_id: doc.id.clone(),
+                registration_id: owner.into(),
+            })
+            .unwrap()
+            .versions
+    };
+    assert!(list(&doc.registration_id).is_empty());
+    let adopted = f
+        .broker
+        .adopt_document_probe(f.adopt_request(&candidate, None))
+        .unwrap();
+    let owner = &adopted.binding.registration_id.0;
+    assert_eq!(list(owner).len(), 1);
+    let old = f
+        .broker
+        .begin_pdf_history(
+            &doc.id,
+            2,
+            PdfHistorySelection {
+                registration_id: owner.clone(),
+                version: 1,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        f.broker.read(&old.read_token, 0, old.size_bytes).unwrap(),
+        original
+    );
+    assert_eq!(old.disk_revision, adopted.disk_revision.0);
+    f.broker.end(&old.read_token);
+    f.broker.end(&adopted.lease.read_token.0);
+    assert!(matches!(
+        f.probe(&adopted.binding, Some(old.disk_revision)),
+        ProbeResult::Unchanged { .. }
+    ));
+}
+
+#[test]
 fn product_pdf_ranges_are_immutable_across_restored_mtime_writes() {
     let f = Fixture::new();
     let before = b"%PDF-1.7\nAAAABBBB\n%%EOF\n";

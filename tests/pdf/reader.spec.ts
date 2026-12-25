@@ -18,7 +18,13 @@ test('200-page range input prepares hidden staging, copies selectable text, and 
   const rect = await text.boundingBox(); expect(rect!.width).toBeGreaterThan(100);
   await page.mouse.move(rect!.x + 1, rect!.y + rect!.height / 2); await page.mouse.down();
   await page.mouse.move(rect!.x + rect!.width - 1, rect!.y + rect!.height / 2, { steps: 12 }); await page.mouse.up();
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('QuickFile');
+  const picked = await text.evaluate(element => {
+    const selection = window.getSelection()!;
+    const layer = element.closest('.qf-pdf-text')!;
+    return { text: selection.toString(), inTextLayer: layer.contains(selection.anchorNode) && layer.contains(selection.focusNode) };
+  });
+  expect(picked.text).toContain('QuickFile');
+  expect(picked.inTextLayer).toBe(true);
   await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 150, x: null, y: null }));
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   await expect(page.locator('[data-page="150"]')).toHaveAttribute('data-state', 'ready');
@@ -64,9 +70,9 @@ test('page controls, mixed and rotated pages, zoom, repeated restore and resize 
   await expect(input).toHaveValue('1'); await expect(page.getByRole('status')).toContainText('Enter an integer page number');
   await input.fill('8'); await input.press('Enter'); await expect(page.locator('[data-page="8"]')).toHaveAttribute('data-state', 'ready');
   await input.blur();
-  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.getByRole('button', { name: 'Next Page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(9);
-  await page.getByRole('button', { name: 'Previous page' }).click();
+  await page.getByRole('button', { name: 'Previous Page' }).click();
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(8);
   await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 10, pageRatio: .35, zoom: { mode: 'fixed', value: 1 } }));
   for (const value of [.5, 2, 'fit-width'] as const) {
@@ -84,8 +90,77 @@ test('page controls, mixed and rotated pages, zoom, repeated restore and resize 
   await page.evaluate(state => window.pdfTest.restore(state), saved); await page.evaluate(state => window.pdfTest.restore(state), saved);
   const after = await page.evaluate(() => window.pdfTest.capture()); expect(after.page).toBe(saved.page); expect(after.pageRatio).toBeCloseTo(saved.pageRatio, 2);
 });
+test('Fit page centers the current page through navigation, resize and restore', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.restore({ kind: 'pdf', page: 8, pageRatio: .45, zoom: { mode: 'fixed', value: 1 } }));
+  const zoom = page.getByRole('combobox', { name: 'PDF zoom' });
+  await zoom.selectOption('fit-page');
+  const fits = async (n: number) => {
+    await expect.poll(() => page.evaluate(() => window.pdfTest.capture())).toMatchObject({ page: n, zoom: { mode: 'fit-page' } });
+    await expect.poll(() => page.locator(`[data-page="${n}"]`).evaluate(el => {
+      const rect = el.getBoundingClientRect(), viewport = el.closest('.qf-pdf-scroll')!.getBoundingClientRect();
+      return rect.height > 0 && rect.top >= viewport.top && rect.bottom <= viewport.bottom &&
+        rect.left >= viewport.left && rect.right <= viewport.right &&
+        Math.abs(rect.top + rect.bottom - viewport.top - viewport.bottom) < 2;
+    })).toBe(true);
+  };
+  await fits(8);
+  await page.getByRole('button', { name: 'Next Page' }).click();
+  await fits(9);
+  const saved = await page.evaluate(() => window.pdfTest.capture());
+  await page.setViewportSize({ width: 1180, height: 510 });
+  await fits(9);
+  await page.setViewportSize({ width: 510, height: 900 });
+  await fits(9);
+  await zoom.selectOption('fit-width');
+  await page.evaluate(state => window.pdfTest.restore(state), saved);
+  await fits(9);
+  await page.setViewportSize({ width: 900, height: 410 });
+  await page.evaluate(() => window.pdfTest.navigate({ kind: 'pdf', page: 200, x: null, y: null }));
+  await fits(200);
+  await page.setViewportSize({ width: 900, height: 920 });
+  await fits(200);
+});
+test('the first page remains usable while the worker is waiting for outline data', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => { window.pdfTest.holdNextOutline(); void window.pdfTest.open('range'); });
+  await page.waitForFunction(() => window.pdfTest.outlinePaused());
+  await expect(page.locator('#reader')).toHaveAttribute('data-ready', 'true');
+  const stats = await page.evaluate(() => window.pdfTest.stats());
+  expect(stats.outline).toEqual([]);
+  expect(stats.dark).toBeGreaterThan(100);
+  expect(stats.text).toContain('Selectable offline text 1');
+  await page.evaluate(() => window.pdfTest.resumeOutline());
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().outline.length)).toBe(4);
+  const late = await page.evaluate(() => window.pdfTest.stats());
+  expect(late.currentOutline).toBe(late.outline[0].id);
+  const published = late.events.filter(event => event.type === 'outline').at(-1);
+  expect(published?.outline.flatMap(item => [item.id, ...item.children.map(child => child.id)])).toEqual(late.outline.map(item => item.id));
+});
+test('a stalled page restore times out and releases the worker before retry', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('range', true));
+  // Let the first viewport and its two prefetched neighbors finish before
+  // intercepting a paint. Otherwise a neighbor can consume the pause.
+  await expect(page.locator('[data-page="3"]')).toHaveAttribute('data-state', 'ready');
+  await page.clock.install();
+  const result = page.evaluate(() => {
+    window.pdfTest.pausePaint();
+    const view = window.pdfTest.capture();
+    return window.pdfTest.restore({ ...view, page: 150 }).then(() => 'unexpected', e => e.error?.code);
+  });
+  await page.waitForFunction(() => window.pdfTest.paintPaused());
+  await expect(page.locator('[data-page="150"] canvas')).toBeAttached();
+  await page.clock.fastForward(30_001);
+  await page.clock.fastForward(501);
+  expect(await result).toBe('PDF_TIMEOUT');
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().workers)).toBe(0);
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('[data-page="1"] .qf-pdf-text')).toContainText('Selectable offline text 1');
+});
 test('native bookmarks, internal links and trusted external intent ignore active document actions', async ({ page }) => {
   await ready(page);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().outline.length)).toBe(4);
   const stats = await page.evaluate(() => window.pdfTest.stats());
   expect(stats.outline.map(item => item.label)).toEqual(['Start', 'Start duplicate', 'Middle', 'Broken bookmark']);
   expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('has no valid target');
@@ -99,7 +174,7 @@ test('native bookmarks, internal links and trusted external intent ignore active
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(1);
   await external.focus(); await page.keyboard.press('Enter');
   expect((await page.evaluate(() => window.pdfTest.stats())).intents).toHaveLength(2);
-  await page.getByRole('link', { name: 'Go to page 150' }).focus(); await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Go To Page 150' }).focus(); await page.keyboard.press('Enter');
   await expect.poll(async () => (await page.evaluate(() => window.pdfTest.stats())).view?.page).toBe(150);
   const after = await page.evaluate(() => window.pdfTest.stats()); expect(after.currentOutline).toBe(stats.outline[2].id);
 });
@@ -276,6 +351,23 @@ test('ctrl-wheel pinch respects PDF zoom limits and plain wheel still scrolls', 
   await expect.poll(zoom).toEqual({ mode: 'fixed', value: 2 });
   expect(await pinch(500, 2)).toBe(true);
   await expect.poll(zoom).toEqual({ mode: 'fixed', value: .5 });
+});
+
+test('PDF zoom buttons step from a continuous pinch to the next preset in either direction', async ({ page }) => {
+  await ready(page);
+  const zoom = page.getByRole('combobox', { name: 'PDF zoom' });
+  const scroller = page.locator('.qf-pdf-scroll');
+  for (const [button, target] of [['Zoom In', '1.25'], ['Zoom Out', '1.1']] as const) {
+    await zoom.selectOption('1');
+    await scroller.dispatchEvent('wheel', { ctrlKey: true, deltaY: -75 });
+    await expect(zoom.locator('option:checked')).toHaveText('116%');
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(zoom).toHaveValue(target);
+  }
+  // A continuous scale displayed as 110% should not take a second click to leave 110%.
+  await page.evaluate(() => window.pdfTest.zoom(1.104));
+  await page.getByRole('button', { name: 'Zoom Out', exact: true }).click();
+  await expect(zoom).toHaveValue('1');
 });
 
 test('pinch repaint keeps the previous bitmap visible until the new canvas is painted', async ({ page }) => {

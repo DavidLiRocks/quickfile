@@ -20,21 +20,46 @@ try{
   await page.addInitScript(()=>{window.qlMessages=[];window.qlResources={workers:new Set(),urls:new Set(),observers:new Set()};const live=window.qlResources,W=Worker;window.Worker=class extends W{constructor(...args){super(...args);live.workers.add(this);}terminate(){live.workers.delete(this);super.terminate();}};const R=ResizeObserver;window.ResizeObserver=class extends R{observe(...args){live.observers.add(this);return super.observe(...args);}disconnect(){live.observers.delete(this);return super.disconnect();}};const c=URL.createObjectURL.bind(URL),r=URL.revokeObjectURL.bind(URL);URL.createObjectURL=b=>{const u=c(b);if(!b.type.startsWith('text/javascript'))live.urls.add(u);return u;};URL.revokeObjectURL=u=>{live.urls.delete(u);r(u);};window.quickFileQuickLookRequestId='00000000-0000-4000-8000-000000000001';window.webkit={messageHandlers:{quickLook:{async postMessage(m){window.qlMessages.push(m);if(m.type==='imageResult')return {requestId:m.requestId,status:'unavailable'};return true;}}}};});
   await page.goto(origin+'/index.html');await page.waitForFunction(()=>!!window.quickFileQuickLook);const input={requestId:randomUUID(),name:'作者.md',text:markdown,systemAppearance:'light',preferredLanguages:['en-US']};
   await page.evaluate(value=>window.quickFileQuickLook.render(value),input);await page.locator('.qf-md-preview').evaluate(n=>{n.scrollTop=n.scrollHeight;});await page.waitForFunction(()=>!!document.querySelector('.qf-diagram-image'),{},{timeout:30000});
-  const tree=await page.locator('.ql-tree').elementHandle(),preview=await page.locator('.qf-md-preview').elementHandle();
+  const tree=await page.locator('.floating-outline').elementHandle(),preview=await page.locator('.qf-md-preview').elementHandle();
+  const rail=page.locator('.floating-outline-rail'),panel=page.locator('.floating-outline-panel');
+  await rail.press('Enter');
   const authorText=()=>page.locator('.qf-md-preview-content').evaluate(node=>{const copy=node.cloneNode(true);for(const n of copy.querySelectorAll('.qf-diagram'))n.remove();return copy.textContent.trim();});const contentBefore=await authorText();
   for(const locale of ['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it','ru','ar','hi','id']){const c=JSON.parse(await fs.readFile(path.join(source,`src/i18n/messages/${locale}.json`),'utf8'));
    assert.equal(await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{requestId:input.requestId,systemAppearance:'light',preferredLanguages:['xx-ZZ',locale]}),true);
    await page.evaluate(()=>window.quickFileQuickLook.ready());
-   assert.equal(await page.locator('html').getAttribute('lang'),locale);assert.equal(await page.locator('.ql-toggle').getAttribute('aria-label'),c['quicklook.outline']);assert.equal(await page.locator('.ql-outline h2').textContent(),c['outline.title']);
-   assert.equal(await tree.evaluate(n=>n.isConnected),true);assert.equal(await preview.evaluate(n=>n.isConnected),true);assert.equal(await authorText(),contentBefore);assert.equal(await page.locator('.outline-item').first().textContent(),'作者 Root');
+   assert.equal(await page.locator('html').getAttribute('lang'),locale);assert.equal(await rail.getAttribute('aria-label'),c['quicklook.outline']);
+   assert.equal(await tree.getAttribute('aria-label'),c['outline.title']);
+   assert.equal(await panel.evaluate(n=>getComputedStyle(n).direction),locale==='ar'?'rtl':'ltr');
+   assert.equal((await panel.boundingBox()).x,(await rail.boundingBox()).x);
+   assert.equal(await tree.evaluate(n=>n.isConnected),true);assert.equal(await preview.evaluate(n=>n.isConnected),true);assert.equal(await authorText(),contentBefore);assert.equal(await panel.locator('button').first().textContent(),'作者 Root');
    assert.equal(await page.locator('.qf-diagram [data-diagram-action=expand]').getAttribute('title'),c['diagram.expand']);
   }result.checks.push('all 14 system languages update extension-owned labels, existing diagnostics and diagram tools; author text/tree/preview DOM preserved');
+  await page.keyboard.press('Escape');
   await page.locator('.qf-diagram [data-diagram-action=expand]').click();const modal=page.locator('.qf-diagram-modal');await modal.locator('input').fill('160');await modal.locator('input').dispatchEvent('input');await modal.locator('input').focus();
-  for(let i=0;i<20;i++){const appearance=i%2?'light':'dark';await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{requestId:input.requestId,systemAppearance:appearance,preferredLanguages:[i%2?'de':'ar']});await page.waitForTimeout(30);assert.equal(await modal.locator('input').inputValue(),'160');assert.equal(await modal.locator('input').evaluate(n=>document.activeElement===n),true);}
+  const backgrounds=new Set();
+  for(let i=0;i<20;i++){
+   const appearance=i%2?'light':'dark';
+   await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{requestId:input.requestId,systemAppearance:appearance,preferredLanguages:[i%2?'de':'ar']});
+   await page.waitForTimeout(30);assert.equal(await modal.locator('input').inputValue(),'160');assert.equal(await modal.locator('input').evaluate(n=>document.activeElement===n),true);
+   const colors=await page.evaluate(()=>['html','.ql-run','.floating-outline-panel','.qf-md','.qf-diagram-surface','.qf-diagram-modal','.qf-diagram-modal-viewport'].map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor));
+   assert.equal(new Set(colors).size,1);backgrounds.add(colors[0]);
+  }
+  assert.equal(backgrounds.size,2);result.checks.push('Quick Look, outline, Markdown and diagram surfaces share both reader backgrounds');
   await page.waitForTimeout(500);await page.screenshot({path:path.join(out,name+'-modal.png')});await page.keyboard.press('Escape');assert.equal(await page.locator('.qf-diagram-image').count(),1);result.checks.push('20 system theme/locale updates preserve enlarged diagram zoom and focus');
   assert.equal(await page.evaluate(value=>window.quickFileQuickLook.updateEnvironment(value),{...input,requestId:randomUUID(),systemAppearance:'dark',preferredLanguages:['ja']}),false);assert.equal(await page.locator('html').getAttribute('lang'),'de');
-  for(const width of [535,535.75,535.99,536,536.01,537]){await page.locator('#quicklook').evaluate((n,width)=>n.style.width=width+'px',width);await page.waitForTimeout(40);const geometry=await page.locator('.ql-run').evaluate(n=>({w:n.getBoundingClientRect().width,narrow:n.dataset.narrow,position:getComputedStyle(n.querySelector('.ql-outline')).position}));assert.equal(geometry.narrow,String(geometry.w<536));assert.equal(geometry.position,geometry.w<536?'absolute':'static');}result.checks.push('late request environment rejected; fractional <536 ResizeObserver boundary retained');
-  await page.evaluate(async()=>{const common={systemAppearance:'light',preferredLanguages:['fr']};await Promise.all([window.quickFileQuickLook.render({...common,requestId:'00000000-0000-4000-8000-000000000001',name:'A.md',text:'# A\n\n'+'body\n\n'.repeat(1000)}),window.quickFileQuickLook.render({...common,requestId:'00000000-0000-4000-8000-000000000002',name:'B.md',text:'# B'}),window.quickFileQuickLook.render({...common,requestId:'00000000-0000-4000-8000-000000000001',name:'A.md',text:'# Final A'})]);});assert.equal(await page.locator('.outline-item').first().textContent(),'Final A');
+  for (const width of [535,535.75,535.99,536,536.01,537]) {
+    await page.locator('#quicklook').evaluate((n,width)=>n.style.width=width+'px',width);
+    await page.waitForFunction(() => {
+      const run = document.querySelector('.ql-run');
+      return run.dataset.narrow === String(run.getBoundingClientRect().width < 536);
+    });
+    const full = await page.locator('.ql-run').evaluate(n=>n.getBoundingClientRect().width >= 536);
+    assert.equal(await rail.isVisible(), full);
+    assert(!await panel.isVisible());
+  }
+  result.checks.push('late request environment rejected; fractional <536 ResizeObserver boundary retained');
+  await page.evaluate(async()=>{const common={systemAppearance:'light',preferredLanguages:['fr']};await Promise.all([window.quickFileQuickLook.render({...common,requestId:'00000000-0000-4000-8000-000000000001',name:'A.md',text:'# A\n\n'+'body\n\n'.repeat(1000)}),window.quickFileQuickLook.render({...common,requestId:'00000000-0000-4000-8000-000000000002',name:'B.md',text:'# B'}),window.quickFileQuickLook.render({...common,requestId:'00000000-0000-4000-8000-000000000001',name:'A.md',text:'# Final A\n\n## Child'})]);});
+  await rail.press('Enter');assert.equal(await panel.locator('button').first().textContent(),'Final A');
   await page.evaluate(()=>window.quickFileQuickLook.dispose());await page.waitForTimeout(120);assert.deepEqual(await page.evaluate(()=>({workers:window.qlResources.workers.size,urls:window.qlResources.urls.size,observers:window.qlResources.observers.size})),{workers:0,urls:0,observers:0});
   result.checks.push('A→B→A generation isolation and dispose release workers/URLs/ResizeObservers');assert.deepEqual(result.errors,[]);result.status='passed';
  }catch(e){result.errors.push(e.stack??String(e));process.exitCode=1;}finally{await browser?.close();await fs.writeFile(path.join(out,'results.json'),JSON.stringify({kind:'built-extension-browser-probe',nativeInstalledAcceptance:false,results},null,2)+'\n');}}

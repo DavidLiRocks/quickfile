@@ -22,9 +22,13 @@ mod fullscreen;
 #[cfg(unix)]
 mod fd_budget;
 mod html_preview;
+#[cfg(target_os = "macos")]
+mod html_print;
 mod immutable_snapshot;
 #[cfg(target_os = "macos")]
 mod list_search_commands;
+#[cfg(target_os = "macos")]
+mod main_window_shortcuts;
 mod native_fs;
 // M03-0 limitation reproductions are preserved as historical evidence. M03-2
 // now asserts corrected production behavior, rather than rerunning mixed bytes.
@@ -57,7 +61,9 @@ mod native02;
 mod open_events;
 mod probe_receipts;
 mod reveal;
+mod clipboard;
 mod session;
+mod share;
 #[cfg(target_os = "macos")]
 mod preview_history;
 mod preview_history_commands;
@@ -70,6 +76,9 @@ mod platform_associations;
 mod settings;
 #[allow(clippy::result_large_err)]
 mod settings_commands;
+mod settings_window;
+mod editor_menu;
+mod share_discovery;
 mod window_geometry;
 #[cfg(target_os = "macos")]
 mod window_placement;
@@ -129,9 +138,14 @@ async fn begin_document_read(
     app: tauri::AppHandle,
     document_id: String,
     generation: u64,
+    history: Option<broker::document_history::PdfHistorySelection>,
 ) -> Result<ReadLeaseDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Broker>().begin(&document_id, generation)
+        let broker = app.state::<Broker>();
+        match history {
+            Some(selection) => broker.begin_pdf_history(&document_id, generation, selection),
+            None => broker.begin(&document_id, generation),
+        }
     })
     .await
     .map_err(|_| "INTERNAL".to_string())?
@@ -337,6 +351,23 @@ async fn save_session(
     .map_err(|_| failure("INTERNAL".into(), "save-session"))?
     .map(|committed_revision| SaveReply { committed_revision })
     .map_err(|code| failure(code, "save-session"))
+}
+
+fn emit_command(app: &tauri::AppHandle, command: &str) {
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct CommandIntent<'a> {
+        command: &'a str,
+        operation_id: String,
+    }
+    let _ = app.emit_to(
+        "main",
+        "quickfile:command",
+        CommandIntent {
+            command,
+            operation_id: uuid::Uuid::new_v4().to_string(),
+        },
+    );
 }
 
 fn is_preflight(app: &tauri::AppHandle) -> bool {
@@ -693,16 +724,35 @@ fn main() {
     #[cfg(windows)]
     let context = windows_preview_runtimes::with_csp_hashes(context);
     let booted = AtomicBool::new(false);
+    let settings_booted = AtomicBool::new(false);
+    #[cfg(target_os = "macos")]
+    let update_booted = AtomicBool::new(false);
     let startup_navigation = migration::StartupNavigation::default();
     let navigation_guard = startup_navigation.clone();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     let builder = builder
+        .manage(updater::window::Presenter::default())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .manage(settings_window::Presenter::default())
         .manage(html_preview::HtmlPreviews::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("preview-navigation")
                 .on_navigation(move |_webview, url| {
+                    if _webview.label() == settings_window::LABEL {
+                        return matches!(url.path(), "" | "/" | "/index.html")
+                            && matches!(url.scheme(), "tauri" | "http")
+                            && url.host_str() != Some("qf-html.localhost")
+                            && html_preview::allow_navigation(url, &settings_booted);
+                    }
+                    #[cfg(target_os = "macos")]
+                    if _webview.label() == updater::window::LABEL {
+                        return matches!(url.path(), "" | "/" | "/index.html")
+                            && matches!(url.scheme(), "tauri" | "http")
+                            && url.host_str() != Some("qf-html.localhost")
+                            && html_preview::allow_navigation(url, &update_booted);
+                    }
                     navigation_guard.allow(url) && html_preview::allow_navigation(url, &booted)
                 })
                 .build(),
@@ -753,13 +803,13 @@ fn main() {
             }
             let initial_locale = settings_commands::effective_locale(&settings.read().value);
             #[cfg(target_os = "macos")]
-            let updates = updater::Service::new(app.handle(), settings.read_update_preferences());
+            let updates = updater::Service::new(app.handle(), settings.read_update_preferences(), settings.update_reminder());
             app.manage(settings);
             #[cfg(target_os = "macos")]
             app.manage(updates);
             #[cfg(target_os = "macos")]
             app.manage(updater::relay::FinderRelay::new(&root));
-            let broker = Broker::with_salt(ready.salt);
+            let broker = Broker::with_salt(ready.salt).with_document_history(&root);
             let bulk=broker::bulk_open::BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).map_err(std::io::Error::other)?;
             let bulk_wake_app=app.handle().clone();
             bulk.service.on_worker_available(move||{let _=bulk_wake_app.emit_to("main","quickfile:open-events-available",());}).map_err(std::io::Error::other)?;
@@ -775,6 +825,11 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.manage(active_document_resume::observe(app.handle(), &watch).map_err(std::io::Error::other)?);
             app.manage(broker);
+            let share_preferences = share::adapter::SettingsSharePreference(app.handle().clone());
+            let share = Arc::new(share::ShareService::new(
+                share_discovery::adapters(app.handle()), Arc::new(share_preferences)
+            ));
+            app.manage(share);
             app.manage(watch);
             #[cfg(target_os = "macos")]
             app.manage(platform_associations::FileAssociations::new(root.clone()));
@@ -813,11 +868,12 @@ fn main() {
                 Some("CmdOrCtrl+Shift+O"),
             )?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
-            let close = MenuItem::with_id(app, "close", "关闭文档", true, Some("CmdOrCtrl+W"))?;
+            let close = MenuItem::with_id(app, "close", "关闭", true, Some("CmdOrCtrl+W"))?;
             let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             #[cfg(target_os = "macos")]
-            let check_update = MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?;
+            let check_update = MenuItem::with_id(app, "check-update",
+                settings::messages::message(&initial_locale, "update.check", &[]), true, None::<&str>)?;
             let pin = MenuItem::with_id(
                 app,
                 "pin",
@@ -831,26 +887,37 @@ fn main() {
                 true,
                 &[
                     &PredefinedMenuItem::about(app, None, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::hide(app, None)?,
-                    &PredefinedMenuItem::hide_others(app, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &settings_item,
                     #[cfg(target_os = "macos")]
                     &check_update,
+                    &PredefinedMenuItem::separator(app)?,
+                    &settings_item,
+                    // The predefined Hide shortcut would shadow Find and Replace (Ctrl+H) on Windows.
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::separator(app)?,
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::hide(app, None)?,
+                    #[cfg(target_os = "macos")]
+                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
                     &quit,
                 ],
             )?;
-            #[cfg(target_os = "macos")]
-            let list_search = MenuItem::with_id(app, "listSearch", "搜索阅读列表", true, Some("CmdOrCtrl+Shift+F"))?;
+            let editor_menus = editor_menu::EditorMenus::new(app, &initial_locale)?;
             let file = Submenu::with_items(
-                app, "文件", true, &[
+                app,
+                "文件",
+                true,
+                &[
                     &open,
                     #[cfg(target_os = "macos")]
                     &recent_generated,
-                    &save, &close, &pin,
-                    #[cfg(target_os = "macos")]
-                    &list_search,
+                    &PredefinedMenuItem::separator(app)?,
+                    &save,
+                    &editor_menus.reload,
+                    &PredefinedMenuItem::separator(app)?,
+                    &pin,
+                    &PredefinedMenuItem::separator(app)?,
+                    &close,
                 ],
             )?;
             // Custom history items dispatch one intent to CodeMirror. AppKit's
@@ -869,6 +936,9 @@ fn main() {
                     &PredefinedMenuItem::copy(app, None)?,
                     &PredefinedMenuItem::paste(app, None)?,
                     &PredefinedMenuItem::select_all(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &editor_menus.find,
+                    &editor_menus.replace,
                 ],
             )?;
             let window = Submenu::with_items(
@@ -878,27 +948,25 @@ fn main() {
                 &[
                     &PredefinedMenuItem::minimize(app, None)?,
                     &PredefinedMenuItem::maximize(app, None)?,
-                    &PredefinedMenuItem::fullscreen(app, None)?,
                 ],
             )?;
             app.set_menu(Menu::with_items(
                 app,
-                &[&application, &file, &edit, &window],
+                &[&application, &file, &edit, &editor_menus.insert, &editor_menus.format, &editor_menus.view, &window],
             )?)?;
+            app.manage(editor_menus);
             let menu_labels = settings_commands::NativeMenuLabels {
                 items: vec![
                     (open, "menu.open"),
                     #[cfg(target_os = "macos")]
                     (recent_generated, "menu.openRecentGenerated"),
                     (save, "common.save"),
-                    (close, "menu.close"),
+                    (close, "common.close"),
                     (quit, "menu.quit"),
                     (pin, "menu.pin"),
                     (undo, "common.undo"),
                     (redo, "common.redo"),
                     (settings_item, "menu.settings"),
-                    #[cfg(target_os = "macos")]
-                    (list_search, "sidebar.search"),
                     #[cfg(target_os = "macos")]
                     (check_update, "update.check"),
                 ],
@@ -928,24 +996,27 @@ fn main() {
                 updater::Service::schedule_check(app, true);
                 return;
             }
-            if matches!(
-                command,
-                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings" | "listSearch"
-            ) {
-                #[derive(Clone, Serialize)]
-                #[serde(rename_all = "camelCase")]
-                struct CommandIntent<'a> {
-                    command: &'a str,
-                    operation_id: String,
+            #[cfg(target_os = "macos")]
+            if command == "close" && app.get_webview_window(updater::window::LABEL).is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                updater::window::close(app);
+                return;
+            }
+            if app.get_webview_window(settings_window::LABEL).is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                match command {
+                    "close" => return settings_window::dismiss(app),
+                    "settings" => {}
+                    _ => return,
                 }
-                let _ = app.emit_to(
-                    "main",
-                    "quickfile:command",
-                    CommandIntent {
-                        command,
-                        operation_id: uuid::Uuid::new_v4().to_string(),
-                    },
-                );
+            }
+            let editor_action = app.try_state::<editor_menu::EditorMenus>().is_some_and(|menus| menus.contains(command));
+            if editor_action && !app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false)) {
+                return;
+            }
+            if editor_action || matches!(
+                command,
+                "open" | "recent-generated" | "close" | "pin" | "save" | "undo" | "redo" | "settings"
+            ) {
+                emit_command(app, command);
             }
         })
         .on_window_event(|window, event| match event {
@@ -964,6 +1035,15 @@ fn main() {
                     native02::enqueue_stamped(window.app_handle(),stamp,paths.clone());
                 }
             }
+            #[cfg(target_os = "macos")]
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == updater::window::LABEL => {
+                api.prevent_close();
+                updater::window::close(window.app_handle());
+            }
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == settings_window::LABEL => {
+                api.prevent_close();
+                settings_window::dismiss(window.app_handle());
+            }
             tauri::WindowEvent::CloseRequested { api, .. } if !is_preflight(window.app_handle()) => {
                 #[cfg(windows)]
                 let gate = window.state::<Arc<CloseGate>>();
@@ -981,9 +1061,23 @@ fn main() {
     macro_rules! product_handler {
         ($($test:path),* $(,)?) => {
             tauri::generate_handler![
+                editor_menu::sync_editor_menu,
+                editor_menu::sync_file_menu,
+                editor_menu::sync_search_menu,
+                editor_menu::sync_view_menu,
+                editor_menu::pick_editor_image,
                 preview_history_commands::next_preview_history,
                 preview_history_commands::claim_preview_history,
                 preview_history_commands::ack_preview_history,
+                share::commands::discover_share_targets,
+                share::commands::share_target_icon,
+                share::commands::prepare_share,
+                share::commands::submit_share,
+                share::commands::get_share_status,
+                #[cfg(target_os = "macos")]
+                share::commands::share_open_wechat_settings,
+                #[cfg(target_os = "macos")]
+                share::commands::share_wechat_service_available,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::list_file_associations,
                 #[cfg(target_os = "macos")]
@@ -992,6 +1086,8 @@ fn main() {
                 platform_associations::macos::set_file_association,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::html_folders::read_html_folder_rules,
+                #[cfg(target_os = "macos")]
+                platform_associations::macos::html_folders::retry_html_folder_agent,
                 #[cfg(target_os = "macos")]
                 platform_associations::macos::html_folders::set_html_folder_mode,
                 #[cfg(target_os = "macos")]
@@ -1002,18 +1098,25 @@ fn main() {
                 platform_associations::macos::html_folders::open_html_background_settings,
                 settings_commands::read_app_settings,
                 settings_commands::write_app_settings,
+                settings_commands::read_share_preferences,
+                settings_commands::write_share_preferences,
                 #[cfg(target_os = "macos")]
                 settings_commands::read_update_preferences,
                 #[cfg(target_os = "macos")]
                 settings_commands::write_update_preferences,
                 settings_commands::get_system_languages,
                 settings_commands::show_main_window,
+                settings_window::publish_settings_window,
+                settings_window::read_settings_window,
+                settings_window::show_settings_window,
+                settings_window::settings_window_action,
                 bulk_open_commands::get_open_batch_segment,
                 bulk_open_commands::ack_open_batch_segment,
                 bulk_open_commands::cancel_open_batch,
                 bulk_open_commands::get_open_batch_state,
                 bulk_open_commands::retire_open_batch,
                 native02::begin_text_read,
+                native02::read_html_page,
                 native02::retain_text_baseline,
                 native02::release_text_baseline,
                 active_document_commands::transfer_text_baseline,
@@ -1032,6 +1135,8 @@ fn main() {
                 native02::commit_document_save,
                 native02::abort_document_save,
                 native02::get_document_save_result,
+                native02::list_document_history,
+                native02::read_document_history,
                 native02::list_pending_open_events,
                 native02::ack_open_event,
                 native02::get_reader_fullscreen_state,
@@ -1067,10 +1172,13 @@ fn main() {
                 reselect_document,
                 release_document,
                 reveal::reveal_document,
+                clipboard::copy_document_file,
                 resolve_resource,
                 read_resource_bytes,
                 html_preview::create_html_preview,
                 html_preview::close_html_preview,
+                #[cfg(target_os = "macos")]
+                html_print::print_html_preview,
                 #[cfg(windows)]
                 windows_preview_runtimes::read_preview_runtime,
                 restore_session,
@@ -1078,6 +1186,16 @@ fn main() {
                 performance_observer::record_performance_observation,
                 save_session,
                 close_gate::finish_close,
+                #[cfg(target_os = "macos")]
+                updater::window::publish_update_window,
+                #[cfg(target_os = "macos")]
+                updater::window::read_update_window,
+                #[cfg(target_os = "macos")]
+                updater::window::layout_update_window,
+                #[cfg(target_os = "macos")]
+                updater::window::update_window_action,
+                #[cfg(target_os = "macos")]
+                updater::dismiss_app_update,
                 #[cfg(target_os = "macos")]
                 updater::start_app_updater,
                 #[cfg(target_os = "macos")]
@@ -1134,9 +1252,20 @@ fn main() {
     let exit_update = committed_update.clone();
     #[cfg(target_os = "macos")]
     let mut check_verified_exit = false;
+    #[cfg(target_os = "macos")]
+    let mut window_shortcuts = None;
     let exit_code = app.run_return(move |app, event| {
             #[cfg(target_os = "macos")]
             match &event {
+                tauri::RunEvent::Ready => {
+                    if let Some(main) = app.get_webview_window("main").and_then(|w| w.ns_window().ok()) {
+                        let app = app.clone();
+                        window_shortcuts = main_window_shortcuts::Shortcut::install(main.cast(), move |command| {
+                            emit_command(&app, command);
+                        });
+                    }
+                }
+                tauri::RunEvent::Exit => drop(window_shortcuts.take()),
                 tauri::RunEvent::Opened { urls } => {
                     let id = uuid::Uuid::new_v4();
                     let stamp = broker::bulk_open::IntentStamp::capture_with_id(broker::bulk_open::Origin::Finder, id);
@@ -1199,6 +1328,11 @@ fn main() {
                 }
             }
             if let tauri::RunEvent::Exit = event {
+                #[cfg(target_os = "macos")]
+                {
+                    share_discovery::wechat::clear();
+                    share_discovery::file_handoff::clear();
+                }
                 #[cfg(target_os = "macos")]
                 if let Some(frame) = app.try_state::<window_placement::Placement>().and_then(|placement| placement.frame()) {
                     app.state::<settings::SettingsStore>().save_window_frame(frame);

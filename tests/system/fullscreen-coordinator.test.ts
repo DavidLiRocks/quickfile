@@ -94,17 +94,64 @@ describe('reader fullscreen state machine', () => {
     expect(f.workspace.restore.mock.calls[0][1]).toMatchObject({ anchor: 'latest-anchor', reason: 'system-exit' });
     expect(f.coordinator.state.phase).toBe('normal');
   });
-  it('normalizes green-button/menu enter into the current preview without toggling the already-fullscreen window', async () => {
+  it('leaves ordinary green-button/menu transitions alone, including workspace changes and Escape', async () => {
     const f = fullscreenFixture(); await f.coordinator.start(); await f.coordinator.whenSettled();
     f.emit(nativeState(true)); await f.coordinator.whenSettled();
-    expect(f.coordinator.state.active).toBe(true); expect(f.workspace.ensurePreview).toHaveBeenCalledTimes(1);
+    expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: true, active: false, desired: false, target: null });
+    expect(f.coordinator.handleEscape()).toBe(false);
+    expect(await f.coordinator.workspaceChanged()).toBe(true);
+    expect(f.coordinator.state.actual).toBe(true);
+    f.emit(nativeState(false)); await f.coordinator.whenSettled();
+    expect(f.workspace.capture).not.toHaveBeenCalled();
+    expect(f.workspace.closeOverlays).not.toHaveBeenCalled();
+    expect(f.workspace.restore).not.toHaveBeenCalled();
     expect(f.client.setReaderFullscreen).not.toHaveBeenCalled();
-    f.emit(nativeState(true)); await f.coordinator.whenSettled(); expect(f.workspace.activate).toHaveBeenCalledTimes(1);
+  });
+  it('borrows an existing fullscreen space and restores the workspace without leaving that space', async () => {
+    const f = fullscreenFixture(); f.actual(true);
+    await f.coordinator.start(); await f.coordinator.whenSettled();
+    expect(f.workspace.showPreviewOnly).not.toHaveBeenCalled();
+    expect(await f.coordinator.toggle()).toBe(true);
+    expect(f.workspace.activate).toHaveBeenCalledTimes(1);
+    f.emit(nativeState(true)); await f.coordinator.whenSettled();
+    expect(f.coordinator.handleEscape()).toBe(true); await f.coordinator.whenSettled();
+    expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: true, active: false });
+    expect(f.workspace.restore).toHaveBeenCalledTimes(1);
+    f.workspace.ensurePreview.mockRejectedValueOnce('PREVIEW_FAILED');
+    expect(await f.coordinator.enter()).toBe(false);
+    expect(f.workspace.restore).toHaveBeenCalledTimes(2);
+    expect(await f.coordinator.dispose()).toBe(true);
+    expect(f.client.setReaderFullscreen).not.toHaveBeenCalled();
+  });
+  it('does not immediately exit a native fullscreen window with no open document', async () => {
+    const f = fullscreenFixture(null); f.actual(true);
+    await f.coordinator.start(); await f.coordinator.whenSettled();
+    expect(await f.coordinator.enter()).toBe(false);
+    expect(f.coordinator.state.actual).toBe(true);
+    expect(f.client.setReaderFullscreen).not.toHaveBeenCalled();
+  });
+  it('honors a native exit during borrowed Focus Mode and does not re-enter it', async () => {
+    const f = fullscreenFixture(); f.actual(true);
+    expect(await f.coordinator.enter()).toBe(true);
+    f.emit(nativeState(false)); await f.coordinator.whenSettled();
+    expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: false, active: false });
+    expect(f.workspace.restore).toHaveBeenCalledTimes(1);
+    expect(f.client.setReaderFullscreen).not.toHaveBeenCalled();
+  });
+  it('routes the window shortcut through native fullscreen, even when Focus Mode borrowed the space', async () => {
+    const f = fullscreenFixture();
+    f.coordinator.toggleWindow(); await f.coordinator.whenSettled();
+    expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: true, active: false });
+    expect(await f.coordinator.enter()).toBe(true);
+    f.coordinator.toggleWindow(); await f.coordinator.whenSettled();
+    expect(f.coordinator.state).toMatchObject({ phase: 'normal', actual: false, active: false });
+    expect(f.client.setReaderFullscreen.mock.calls.map(([, full]) => full)).toEqual([true, false]);
   });
   it('uses observations newer than initial query or setter replies and rejects obsolete operation completions', async () => {
     const f = fullscreenFixture(), initial = deferred<FullscreenState>(); f.client.getReaderFullscreenState.mockReturnValueOnce(initial.promise);
     const starting = f.coordinator.start(); await ticks(); f.emit(nativeState(true)); initial.resolve(nativeState(false));
-    await starting; await f.coordinator.whenSettled(); expect(f.coordinator.state.active).toBe(true);
+    await starting; await f.coordinator.whenSettled();
+    expect(f.coordinator.state).toMatchObject({ actual: true, active: false });
     const g = fullscreenFixture(), native = deferred<FullscreenState>(); g.client.setReaderFullscreen.mockReturnValueOnce(native.promise);
     const entering = g.coordinator.enter(); await ticks();
     g.emit(nativeState(true)); g.emit(nativeState(false)); native.resolve(nativeState(true, 'native-1'));

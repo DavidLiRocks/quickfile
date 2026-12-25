@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthorizedDocument, RenderContext } from '../../src/renderers/contracts';
+import type { Bookmark } from '../../src/renderers/pdf/outline';
 
 const runtime = vi.hoisted(() => ({ loading: undefined as unknown, getDocument: vi.fn(), createWorker: vi.fn(),
   workerDispose: vi.fn(), pdfWorkerDestroy: vi.fn(), taskDestroy: vi.fn(), textCleanup: vi.fn(),
@@ -23,7 +24,7 @@ function fixture() {
   const input: AuthorizedDocument = { documentId: 'pdf', kind: 'pdf', readToken: 'borrowed', sizeBytes: 1024 * 1024,
     modifiedMs: 1, resourceRootLabel: 'fixture', readRange: vi.fn(async (_offset, length) => new ArrayBuffer(length)) };
   const first = { getViewport: () => ({ width: 600, height: 800 }), cleanup: vi.fn() };
-  const pdf = { numPages: 3, getPage: vi.fn(async () => first), getOutline: vi.fn(async () => []), filterFactory: { destroy: vi.fn() } };
+  const pdf = { numPages: 3, getPage: vi.fn(async () => first), getOutline: vi.fn(async (): Promise<Bookmark[]> => []), filterFactory: { destroy: vi.fn() } };
   const task = { promise: Promise.resolve(pdf), destroy: runtime.taskDestroy, onPassword: undefined as undefined | (() => void) };
   runtime.loading = task; return { abort, context, input, first, pdf, task };
 }
@@ -35,6 +36,35 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('PDF adapter preparation lifecycle', () => {
+  it('prepares the first page without waiting for bookmarks and ignores late results after disposal', async () => {
+    const { input, context, pdf } = fixture();
+    let finish!: () => void;
+    pdf.getOutline.mockImplementationOnce(() => new Promise<Bookmark[]>(resolve => { finish = () => resolve([]); }));
+    const adapter = createPdfAdapter();
+    const prepared = vi.fn();
+    const pending = adapter.prepare(input, context).then(prepared);
+    try {
+      await vi.waitFor(() => expect(pdf.getOutline).toHaveBeenCalledOnce());
+      expect(prepared).toHaveBeenCalledOnce();
+      await adapter.dispose();
+    } finally {
+      finish(); await pending; await adapter.dispose();
+    }
+    expect(context.publish).not.toHaveBeenCalled();
+  });
+  it('makes a late bookmark available while the document is still current', async () => {
+    const { input, context, pdf } = fixture();
+    let finish!: () => void;
+    pdf.getOutline.mockImplementationOnce(() => new Promise<Bookmark[]>(resolve => {
+      finish = () => resolve([{ title: 'Late bookmark', dest: [1, { name: 'Fit' }] }]);
+    }));
+    const adapter = createPdfAdapter();
+    const pending = adapter.prepare(input, context);
+    await vi.waitFor(() => expect(pdf.getOutline).toHaveBeenCalledOnce());
+    finish(); await pending;
+    await vi.waitFor(() => expect(adapter.getOutline()[0]).toMatchObject({ label: 'Late bookmark', target: { page: 2 } }));
+    await adapter.dispose();
+  });
   it('releases its task/worker idempotently and never disposes the borrowed Host scope', async () => {
     const { input, context, first } = fixture(); const adapter = createPdfAdapter();
     await adapter.prepare(input, context); expect(first.cleanup).toHaveBeenCalledTimes(1);

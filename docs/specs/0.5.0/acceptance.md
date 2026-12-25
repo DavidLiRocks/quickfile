@@ -1,43 +1,42 @@
-# QuickFile 0.5.0 验收标准
+# QuickFile 0.5.0 acceptance
 
-以下为 Share with 的计划验收用例。
+Run the checks below against the [requirements](requirements.md). Use [the release checklist](../../0.5/implementation/06-validation-and-release.md) to record platform and client evidence.
 
-## 1. 入口与上下文
+## Entry and file ownership
 
-| 操作 | 预期 |
+**AC050-01 · One entry point.** Start with a fresh profile, then upgrade profiles with sharing on and off. Check the single switch, delayed writes, failed writes, retry, restart and immediate opt-out. A retired preferred app cannot return as a shortcut. Verify title-bar keyboard access, menu focus return, Escape and no extra tab stop in reading fullscreen.
+
+Select text in plain text, Markdown, source code, PDF text layers, static HTML and scripted HTML. Check selection and copy, typing and Undo. No share overlay, selection warning or target scan appears. Repeating the selection while toggling sharing must leave it local to the reader.
+
+**AC050-02 · Saved bytes.** Edit file A without saving, select private text and share from the title bar. Verify the warning and an attachment identical to A on disk. The request must contain no separate selection or unsaved buffer. For a compose route, check that the field starts empty. Type a multiline message, switch to file B and verify the request still names A and includes exactly the typed message. Revoke A's registration and check that submission fails.
+
+## Discovery
+
+**AC050-03.** Open the menu before and after installing, removing or upgrading a messaging app in one process. Test a stale scan, timeout, partial failure and no installed apps. Check the single group, keyboard navigation, disabled reasons and retry. Only the five [listed targets](requirements.md#messaging-app-discovery) may be returned. A client update after preflight must invalidate the operation.
+
+Delay a second check. Verify that the previous rows appear immediately without a progress message. Move focus to another app and finish the check. An identical result must leave the focused row in place. A changed list must retain focus on that app if present. Switch files and choose a cached row during refresh. Verify that preflight checks the new file and a late reply cannot replace the action or update the cache. A failed check must never trigger the shortcut from cached data.
+
+## Message handoff
+
+**AC050-04.** Use a saved sample with spaces and non-ASCII characters in its name. Repeat with text selected. Verify the same filename, extension and file digest in both runs.
+
+| Route | Evidence required |
 | --- | --- |
-| 打开文件，从顶栏选择目标并输入消息 | 发送框及目标收到的内容对应活动文件和所输消息。即使正文已有选区，顶栏入口也只分享文件和消息。 |
-| 在正文选中多行文本，从选区浮层选择目标 | 发送框显示文件、选区和消息输入框。焦点离开正文后仍保留所选文本及其换行和缩进。 |
-| 清除选区、切换文件或按 Escape | 选区浮层关闭。已打开的发送框始终显示最初选中的文件及选区。 |
-| 编辑当前文件但不保存，然后发起分享 | 能看见 Message 附件和 Agent 通过原路径读取的内容来自磁盘的提示。选区分享仍准确显示用户实际选中的文本。 |
+| WeChat | Disabled extension guidance, settings failure fallback, automatic and manual recheck, no automatic dispatch, direct one-file share, cancellation, cleanup and repeat invocation. |
+| Feishu | Search focus, correct card, drag cancellation and retry, one attachment in the chat, optional paste after card dismissal, preservation of newer clipboard content and cleanup. |
+| Teams | Card drag into an attachment-enabled chat, cancellation and retry, removal without sending, no clipboard writes and cleanup. Record personal and work or school accounts separately. |
+| Editable message | Before enabling a route, verify the attachment and user-entered text together in the local compose UI. Check editing, cancellation and delivery to an authorized test recipient. Record unsupported combinations. |
 
-## 2. 目标发现
+Verify no preselected recipient, automatic send or invented delivery receipt. Record whether each observation proves discovery, local handoff, cancellation or actual receipt.
 
-- 在同一 QuickFile 进程中，分别安装、卸载一个 Message 客户端和一个 Agent。从顶栏和选区浮层反复打开菜单，观察每次检查结果和两个分组的变化。未安装项不显示，空分组隐藏，无可用目标时显示空状态提示。
-- 分别验证已适配的桌面客户端和本地 CLI 可出现在 Agents 分组。同一 Agent 具有不同可用能力时，菜单和发送框反映当前环境实际可用的操作。
+## Recovery and isolation
 
-## 3. Message
+**AC050-07.** Cancel pending preflight with Escape, file change and opt-out. Exercise file replacement, login or policy refusal, exhausted attachment storage, repeated confirmation and timeout. A confirmed rejection permits a fresh attempt with the message intact. A lost reply permits only a status query for the same operation. Quit recovery takes precedence over the compose dialog.
 
-- 从顶栏、选区两个入口分别选择一个已验证的消息客户端。客户端的发送流程带入同一文件附件、用户消息及该入口对应的选区内容。用含空格和中文文件名的文件验证附件可用。
-- 用户选择接收方、核对内容并确认发送后，接收方取得可打开的文件和正确正文。另一次在发送前取消，接收方没有收到内容。客户端仅接收交接时，QuickFile 显示对应的交接状态。
+**AC050-08.** Reject obsolete actions, target IDs, selection fields and task receipts at the contract boundary. Reject selection messages in both directions of the HTML bridge. Verify that previews cannot choose an external program or source path. Check that no task controls, conversation commands or result import remain. Compare source bytes and history before and after sharing.
 
-## 4. Agents
+## Document history
 
-- 首次安装或从尚无此偏好的版本升级后，打开「设置 → Share with」，「立即执行」已勾选。选择支持后台执行的 Agent，验证顶栏与选区入口的发送框均提供「立即执行」确认按钮。确认后，目标 Agent 收到一项带正确文件、消息和适用选区的后台任务，QuickFile 保持前台、当前文件和阅读位置。重复点击确认只产生一次提交。
-- 在设置中取消勾选，验证两个入口立即改为「打开对话草稿」。确认后，目标对话接收原文件绝对路径、消息及该入口对应的选区，内容可编辑并等待用户发送。分别验证可定位项目及无法定位项目的交接。重启 QuickFile 后仍使用用户保存的选择。
-- 用含中文和空格的文件名，从草稿与后台执行两条路径分别验证 Agent 收到的是同一个原文件的绝对路径。在测试文件上验证直接写入和同路径原子替换。QuickFile 当前文件无未保存修改时自动呈现新内容，有未保存修改时保留草稿并提示冲突。切到另一份文件时，返回原文件后看到最新磁盘版本。
-- 在启用「立即执行」时选择只支持对话交接的目标。发送框说明原因，并在用户点击「打开对话草稿」后才打开目标界面。随后选择支持后台执行的 Agent，发送框仍提供「立即执行」。后台任务尚未获接收确认时，界面显示实际状态。
+**AC050-10.** With sharing disabled, save two changes to the same path and inspect the archived bytes, numbering and timestamps. Reopen after restart and after atomic replacement. Check distinct paths, identical content, retry, cancellation, archive failure, conflict and unauthorized access.
 
-## 5. 取消与失败
-
-- 在 QuickFile 发送框中取消，目标未收到文件、选区或消息。发送框开启后移除文件、卸载目标或模拟接收失败，确认时显示具体错误，输入的内容仍可核对和重试。
-- 模拟目标接收结果暂时无法确认，界面提示状态待确认，且不会自动再提交一次。
-
-## 6. 客户端验证清单
-
-为每个计划接入的目标记录系统版本、客户端版本、安装检查、可用操作和实机结果。各操作分别记录支持情况，未验证的项目保留待验证状态。已安装但能力受限的目标需验证用户可见的原因。
-
-| 分组 | 待验证目标 | 逐项验证能力 |
-| --- | --- | --- |
-| Message | 飞书、微信、钉钉、Microsoft Teams、Slack | 安装检测、调起本地发送流程、预填文件与正文、用户确认发送 |
-| Agents | Claude Code、Codex、WorkBuddy、Pi | 安装检测、带原文件路径和正文的可编辑对话草稿、项目定位、后台执行且保持 QuickFile 前台、原路径保存与刷新 |
+**AC050-11.** Preview consecutive versions and return to the current version without touching disk. Check draft protection and Undo, then explicitly save a text version and verify that the previous disk version was archived. Replace a PDF externally, preview an older snapshot and return to current. Check duplicate suppression, failed loads and late responses after a document switch. Repeat with sharing enabled.

@@ -18,7 +18,8 @@ const fixture = {
     }));
     store = new DocumentStore(createDocumentState(entries, active));
     shell = new AppShell(document.querySelector('#app')!, {
-      open() { opens++; }, activate(documentId) { store.dispatch({ type: 'ACTIVATE', documentId, at: 1 }); },
+      open() { opens++; }, listSearch: async () => async () => {},
+      activate(documentId) { store.dispatch({ type: 'ACTIVATE', documentId, at: 1 }); },
       adjacent(direction) { store.dispatch({ type: 'NAVIGATE_ADJACENT', direction, at: 1 }); shell.ensureDocumentVisible(store.getSnapshot().activeDocumentId); },
       move(target) { moves.push(target); store.dispatch({ type: 'MOVE_DOCUMENT', ...target, at: 1 }); },
       pin(documentId) { store.dispatch({ type: 'TOGGLE_PIN', documentId, at: 1 }); }, close(documentId) { store.dispatch({ type: 'CLOSE', documentId, at: 1 }); },

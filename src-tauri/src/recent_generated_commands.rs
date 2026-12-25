@@ -9,8 +9,8 @@ use crate::{
 use tauri::Manager;
 use uuid::Uuid;
 
-fn check_window(window: &tauri::WebviewWindow) -> Result<(), ReaderError> {
-    if window.label() == "main" {
+fn check_window(window: &tauri::WebviewWindow, expected: &str) -> Result<(), ReaderError> {
+    if window.label() == expected {
         Ok(())
     } else {
         Err(ReaderError::new("WINDOW_FORBIDDEN", "document", "recent-generated"))
@@ -32,7 +32,7 @@ pub async fn list_recent_generated(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<RecentGeneratedList, ReaderError> {
-    check_window(&window)?;
+    check_window(&window, "main")?;
     run("list-recent-generated", move || app.state::<RecentGenerated>().list()).await
 }
 
@@ -41,7 +41,7 @@ pub async fn list_recent_generated_directories(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Vec<RecentGeneratedDirectory>, ReaderError> {
-    check_window(&window)?;
+    check_window(&window, crate::settings_window::LABEL)?;
     run("list-recent-generated-directories", move || {
         app.state::<RecentGenerated>().list_directories()
     }).await
@@ -52,7 +52,7 @@ pub async fn add_recent_generated_directory(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<Option<Vec<RecentGeneratedDirectory>>, ReaderError> {
-    check_window(&window)?;
+    check_window(&window, crate::settings_window::LABEL)?;
     let Some(picked) = rfd::AsyncFileDialog::new().set_parent(&window).pick_folder().await else {
         return Ok(None);
     };
@@ -67,7 +67,7 @@ pub async fn delete_recent_generated_directory(
     window: tauri::WebviewWindow,
     id: Uuid,
 ) -> Result<Vec<RecentGeneratedDirectory>, ReaderError> {
-    check_window(&window)?;
+    check_window(&window, crate::settings_window::LABEL)?;
     run("delete-recent-generated-directory", move || {
         app.state::<RecentGenerated>().delete_directory(id)
     }).await
@@ -79,7 +79,7 @@ pub async fn open_recent_generated(
     window: tauri::WebviewWindow,
     id: String,
 ) -> Result<BulkProgress, ReaderError> {
-    check_window(&window)?;
+    check_window(&window, "main")?;
     let stamp = IntentStamp::capture(Origin::Picker);
     run("open-recent-generated", move || {
         let candidate = app.state::<RecentGenerated>().candidate(&id)?;

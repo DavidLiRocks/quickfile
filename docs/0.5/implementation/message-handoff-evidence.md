@@ -1,0 +1,129 @@
+# Message handoff evidence
+
+These dated observations and screenshots describe earlier builds, including those shipped with 0.4.2. The [current candidate checklist](06-validation-and-release.md#installed-candidate) uses only the title bar. Previous menu screenshots are historical. The [client matrix](04-platform-adapters.md) records the versions eligible for handoff, including the newer Teams version still awaiting verification.
+
+涉及 AC050-02、AC050-04 和 AC050-07。[#85](https://github.com/DavidLiRocks/quickfile/issues/85) · [#79 探针](https://github.com/DavidLiRocks/quickfile/issues/79#issuecomment-7573291228)
+
+## Teams 文件分享
+
+2026-12-16，Apple Silicon，macOS 27.2.1（26B131），Microsoft Teams 个人账号。Launch Services 找到一个 `com.microsoft.teams2` 安装，签名团队为 `UBF8T346G9`，产品名为 `Microsoft Teams`，可执行文件为 `MSTeams`，版本为 `26304.1206.5384.1209`。AppKit 分享面板未列出 Teams。
+
+### 文件卡片拖拽
+
+1. 从隔离测试版的顶栏点选 Microsoft Teams，菜单收起，Teams 打开，QuickFile 没有弹出发送框。暂存副本保留 `QuickFile Teams 附件测试.md` 原名，与 369 字节合成样本逐字节一致。SHA-256 为 `75df54d44497e3fe9f8f1107fe10a456de93b5ac5f686f47695f72143d82e20d`。
+2. 自动化只能定位主窗口，因此用独立测试窗口加载相同的 AppKit 文件卡片模块。卡片显示图标、文件名、拖动说明和关闭按钮。在卡片内松手后卡片保留。拖入 Teams 个人账号的本人会话，最初只出现 `Drop your files here`。重试后输入框内出现一份同名 Markdown 附件，卡片收起。尚不能断定首次拖动未完成的原因。
+3. 点击 Teams 的 `Remove attachment` 后，确认消息输入框为空、没有附件，没有发送消息。另测点击卡片右上角关闭，暂存副本已清理。从测试版打开菜单到拖放、移除及关闭卡片，系统通用剪贴板的变更计数保持一致。
+4. 仅验证了这个客户端、账号、会话和文件类型。未核实 OneDrive 存储、实际发送或收件。工作或学校账号、其他版本和 Windows 的实际文件分享仍待分别验证。
+
+`npm run test:rust -- share_discovery::macos::file_handoff -- --include-ignored` 覆盖安装签名、文件 URL、仅允许向外拷贝的拖动操作、飞书剪贴板和本地化提示。Chromium 和 WebKit 覆盖顶栏及选区操作、未保存修改提示、取消预检、避免重复提交、查询原操作和未验证的安装。
+
+![Teams 文件分享菜单](diagrams/teams-file-share.png)
+
+![将合成文件拖入 Teams 会话的卡片](diagrams/teams-drag-card.png)
+
+### 早期剪贴板试验
+
+[#168](https://github.com/DavidLiRocks/quickfile/issues/168) 记录了此前的粘贴问题。使用 QuickFile 早期预览版或访达复制同一文件，在本人会话中粘贴均未出现附件。当前实现仅使用原生拖拽，不再为 Teams 写入系统通用剪贴板。
+
+## 飞书文件分享
+
+2026-12-21，Apple Silicon，飞书 147.0.7727.149。使用独立的 QuickFile 0.5.0 预览版和 `QuickFile 飞书附件测试.md`。样本为 393 字节，SHA-256 为 `ed8d5a0611b9a56b56173969bcd6b73ca091728984c4889de332238166c867fa`。
+
+1. 从顶栏菜单选择飞书。飞书切到前台，全局搜索框可直接输入。系统剪贴板只有一个本机文件 URL，文件名、大小和摘要与样本一致。已恢复测试前的剪贴板内容。
+2. 自动化只能定位 QuickFile 主窗口。在独立测试窗口加载相同的 AppKit 卡片模块，核对文件名、图标、拖拽说明和关闭按钮。首次模拟拖动未完成交接，重试后本机测试接收窗口确认收到一份同名、同摘要的文件，卡片随之收起。未向真实飞书会话投放或发送文件。
+3. 使用独立剪贴板复测。7 秒后卡片仍在，点击关闭后仍能通过文件 URL 读取样本。释放剪贴板持有的副本后临时文件消失。Rust 测试另覆盖拖拽和剪贴板的独立清理、共享副本计数、14 种语言的拖拽提示及本机飞书验签。
+4. Chromium 和 WebKit 验证顶栏和选区只提示拖拽、未保存修改提醒、无附加选区或正文、取消预检和防重复提交。
+5. 在蓝色背景上截取包含阴影的完整浮窗。修复前，卡片圆角外有矩形模糊边缘。对 AppKit 材质设置圆角遮罩后，同一背景下四角不再露出直角。另用浅色和深色背景复核飞书与 Teams 的共用卡片。
+
+![飞书文件分享菜单](diagrams/feishu-file-share.png)
+
+![拖入飞书会话的文件卡片](diagrams/feishu-drag-card.png)
+
+2026-12-16 的上一轮验证覆盖了本人会话内的粘贴与取消。顶栏和 Markdown 选区交接后，飞书原生确认框均仅显示一份同名附件。两次均取消，未产生新消息或文字草稿。退出预览版后暂存副本已清理。
+
+## 微信文件分享
+
+2026-12-15，Apple Silicon，macOS 27.2.1（26B131），微信 4.2.1（270690）。本次范围为调起文件分享。下方历史记录中的混合载荷结果保留供对照。
+
+1. 本机先前实测微信共享扩展关闭时无法交接，开启后可发现。使用合成样本 `微信 测试.md` 对照原文件与暂存副本，文件名一致，SHA-256 均为 `e052657cd86a22c5538139ac680dea7ab938cf59cfd4ecb1608562dfc56a4124`。已验证在微信内取消后的副本清理。
+2. 去掉 QuickFile 确认框后，在隔离构建中从顶栏和选区菜单分别点选微信，两次都直接显示微信扩展 `com.tencent.xinWeChat.WeChatMacShare` 的 `Send to Chat` 与 `1 file(s)`。从选区分享时，暂存文件摘要与合成样本一致。未选择联系人或实际发送。此轮自动化未能操作隔离实例中微信扩展的取消按钮，已结束隔离实例并清理暂存样本。
+3. 复测引导时保持系统开关开启，仅在隔离构建中模拟首次发现不可用。点击「打开系统设置」后系统定位到「登录项与扩展」的扩展列表，可见微信。检测到真实共享服务后菜单自动切换回文件分享项，没有自动提交。
+4. Chromium、WebKit 覆盖两个入口直接分享、未保存提示、打开设置、自动及手动刷新、关闭菜单、失败恢复和未知回执。用 `npm run test:rust -- installed_wechat -- --ignored` 验证微信及扩展身份。
+
+| 共享未开启 | 共享可用 |
+| --- | --- |
+| ![微信扩展引导](diagrams/wechat-sharing-settings.png) | ![微信文件分享菜单](diagrams/wechat-file-share.png) |
+
+## 历史混合载荷验证
+
+2026-12-10，Apple Silicon，macOS 27.2.1（26B7131）。探针直接调用 AppKit 和 Launch Services。
+
+| 目标 | 观察结果 | `message_compose` |
+| --- | --- | --- |
+| 微信 | 4.2.1（270601、270627），`com.tencent.xinWeChat`，Team ID `5A4RE8SF68`。两个安装均注册了 `com.tencent.xinWeChat.WeChatMacShare`。文件、纯文本及混合载荷都没有列出该分享服务。`weixin://` 解析到微信。 | 受限。当前环境缺少可验证的附件及正文撰写入口。 |
+| 飞书 | 147.0.7727.149（7727.149），`com.electron.lark`，Team ID `XY6NLV7YTS`，包内产品名及可执行文件名 `Feishu`。两种负载的单项及混合测试均未列出飞书。`feishu://` 与 `lark://` 都解析到该飞书安装。 | 受限。需要证明同一入口带入附件及可编辑正文。国际 Lark 需用其实际安装包单独验证。 |
+| 钉钉 | 本机候选未找到，`dingtalk://` 无本地处理程序。 | 待目标客户端和具备会话权限的测试企业账号。 |
+| Microsoft Teams | 本机候选未找到，`msteams://` 无本地处理程序。 | 待已登录的桌面客户端及测试租户验证附件交接。 |
+| Slack | 本机候选未找到，`slack://` 无本地处理程序。 | 待已登录的桌面客户端及测试工作区验证附件交接。 |
+| Windows 11 x64 | 本次未取得此环境的交互会话。 | 需具有已安装客户端的 Windows 11 x64 桌面会话，核对安装身份、HWND 分享面板及目标是否支持混合载荷。 |
+
+### Current macOS picker probe
+
+Run the following probe from an interactive macOS desktop. It uses a temporary synthetic file, a file plus a typed message, and separate item providers. It enumerates system candidates and dismisses the picker without sending. Check extension registration separately with `pluginkit -m -ADvv -i com.tencent.xinWeChat.WeChatMacShare`.
+
+```sh
+probe_dir=$(mktemp -d -t quickfile-message-picker)
+xcrun swiftc -warnings-as-errors -parse-as-library tests/acceptance/MessageSharePicker.swift -o "$probe_dir/probe"
+"$probe_dir/probe"
+unlink "$probe_dir/probe"
+rmdir "$probe_dir"
+```
+
+The 2026-12-10 mixed-payload probe on macOS 27.2.1 returned system candidates including AirDrop, Mail, Messages and Notes. WeChat and Feishu were absent. This older run cannot establish combined file and text support. [#85 窗口复测](https://github.com/DavidLiRocks/quickfile/issues/85#issuecomment-7580699990)
+
+微信公开分享与收藏的 OpenSDK 文档覆盖移动端。macOS 上可观察到深链注册和分享扩展，暂未找到能合并交接附件和可编辑正文的公开入口。飞书本机的 `feishu://` 和 `lark://` 注册提供定位证据，包声明的文件打开关联为 `.eml` 和 `.msg` Viewer。飞书开放平台列出的上传文件和发送消息是服务端接口。 [微信分享与收藏文档](https://developers.weixin.qq.com/doc/oplatform/Mobile_App/Share_and_Favorites/iOS.html) · [飞书上传文件](https://open.feishu.cn/document/server-docs/im-v1/file/create) · [飞书发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create)
+
+### Slack 与 Teams 安装发现
+
+[#82](https://github.com/DavidLiRocks/quickfile/issues/82) 在 Apple Silicon 上从官方分发包提取应用并复验签名及版本。QuickFile 每次扫描通过 Launch Services 获取本机应用路径，再通过 Security.framework 核对开发者身份和签名版本字段。早期探针仅验证安装。当前 Teams 的文件交接见[本机实测](#teams-文件分享)，Slack 仍为未验证。
+
+| 分发 | 签名包标识 | Developer ID Team | 签名版本 |
+| --- | --- | --- | --- |
+| Slack 官网 Apple Silicon DMG | `com.tinyspeck.slackmacgap` | `BQR82RBBHL` | `4.53.304` |
+| Microsoft Teams 官网 macOS PKG | `com.microsoft.teams2` | `UBF8T346G9` | `26304.1206.5384.1209` |
+
+从官方下载文件提取应用后，可直接验证真实签名应用和返回的能力。Slack DMG 以只读方式挂载。Teams 安装包使用 `pkgutil --expand-full` 解开到临时目录。
+
+```sh
+QF_TEST_TEAMS_APP="/path/to/Microsoft Teams.app" QF_TEST_SLACK_APP="/path/to/Slack.app" \
+  npm run test:rust -- official_mac_message_clients_match_verified_capabilities -- --ignored
+```
+
+本轮覆盖官网分发的静态验签。安装候选仍需验证已登录客户端、实际撰写与附件交接。 [Slack 官方下载](https://slack.com/ssb/download-osx-silicon) · [Teams 官方下载](https://go.microsoft.com/fwlink/?linkid=2249065)
+
+### Candidate retest
+
+1. Record the candidate commit, package digest, system and signed client. Hash a non-sensitive sample with spaces and Chinese characters in its name.
+2. Start from the title bar with and without highlighted text. Verify the same saved file, no prefilled text and no preselected recipient. Use the [route-specific checks](../../specs/0.5.0/acceptance.md#message-handoff).
+3. Check cancellation and cleanup. For a delivery claim, use an authorized test recipient and compare the received attachment digest and any user-entered message.
+4. Record late reads, timeout behavior and receipt semantics separately. Track the newer Teams version under [#168](https://github.com/DavidLiRocks/quickfile/issues/168).
+
+### Windows x64 的 Slack 与 Teams 安装发现
+
+QuickFile 用 AppModel 查询当前用户注册的主包，核对包名、发行者 ID、架构和四段版本，并排除开发模式注册和资源包。两个 Slack 发行渠道同时安装时，菜单显示一个 Slack 目标。任一渠道查询失败时，仍显示另一渠道已核实的安装。Slack 和 Teams 的撰写能力均为未验证。
+
+| 分发渠道 | Package Family Name | 取证版本 |
+| --- | --- | --- |
+| Microsoft Teams 官网 x64 MSIX | `MSTeams_8wekyb3d8bbwe` | 26304.1215.5447.8183 |
+| Slack 官网 x64 MSIX | `com.tinyspeck.slackdesktop_8yrtsj140pw4g` | 4.53.304.0 |
+| Slack Microsoft Store x64 | `91750D7E.Slack_8she8kybcnzg4` | 4.53.292.0 |
+
+Teams 与 Slack 的官网 MSIX 已通过静态检查。使用相应的可信根证书和 `osslsigncode` 核对文件内容、签名链及时间戳。Slack Store 的包身份和版本来自 Microsoft Store 目录。 [官网 MSIX 验证记录](https://github.com/DavidLiRocks/quickfile/commit/062f90c76149346e5295449be598e12ebe45c279) · [Microsoft Store 目录](https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9WZDNCRDK3WP&market=US&languages=en-US)
+
+在 Windows x64 上为当前用户安装表内三个包后，可以运行专项测试，核对实际注册查询及动作状态。
+
+```powershell
+npm run test:rust -- official_windows_message_installations_are_discovery_only -- --ignored
+```
+
+Windows 桌面安装验收、已登录客户端内的撰写和附件交接仍待验证。

@@ -1,10 +1,11 @@
-import type { DocumentEntry, ViewState } from '../domain/document';
+import { isSourceOnly, type DocumentEntry, type ViewState } from '../domain/document';
 import { normalizeError, readerError, ReaderFailure, type ReaderError } from '../domain/errors';
 import type { OutlineTarget } from '../domain/outline';
 import type { NativeClient } from '../native/client';
 import type { TextNativeClient } from '../native/text-client';
 import type { PreviewSearchTarget } from '../search/contracts';
-import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
+import type { PdfWorkspaceCommand, ReadingWorkspaceOptions } from '../ui/reading-workspace';
+import type { DocumentHistoryContext } from '../ui/document-history-popup';
 import type { TextPreviewFactory } from '../renderers/contracts';
 import type { SettingsService } from '../ui/reading-preferences';
 import { ReadingWorkspace } from '../ui/reading-workspace';
@@ -15,14 +16,14 @@ import { DiagnosticStore } from './diagnostic-store';
 import { domRendererSurface, type HostEvent } from './renderer-host';
 import { TextPreviewHost, type TextPreviewHostEvent } from './text-preview-host';
 import { TextSession } from './text-session';
-import { textResourceSource, type TextResourceLease } from './text-resource-source';
+import type { TextResourceLease } from './text-resource-source';
 import type { BufferVersion } from '../editor/buffers';
 import { saveResultPending, type SaveOutcome } from './save-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 
 interface Activation {
   entry: DocumentEntry; domainGeneration: number; rendererGeneration: number;
-  abort: AbortController; revision: number; resources?: TextResourceLease; htmlScriptRevision?: number;
+  abort: AbortController; revision: number; paged?: boolean; resources?: TextResourceLease; htmlScriptRevision?: number;
 }
 export interface EditingRuntimeOptions {
   settings?: SettingsService;
@@ -32,13 +33,15 @@ export interface EditingRuntimeOptions {
   onOwnerRecovered?(id: string, previousOwner: string, binding: import('../contracts/v03').WatchHandle): void;
   entryFor(id: string): DocumentEntry | undefined;
   onEvent(event: HostEvent): void;
-  onView(view: ViewState, documentId: string): void;
+  onView: ReadingWorkspaceOptions['onView'];
   reload(documentId: string, discardVersion?: BufferVersion): void | Promise<unknown>;
   onBuffersChanged?(): void;
   onDiskSaved?(documentId: string): void;
   onPreviewChanged?(): void;
   findPreview?(documentId: string): void;
   pdf?(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<unknown>;
+  pdfHistory?(documentId: string): DocumentHistoryContext | undefined;
+  readPdfText?(documentId: string, signal: AbortSignal): Promise<string>;
 }
 
 /** Product text lifecycle. The sole editable view lives outside the preview surface. */
@@ -67,15 +70,49 @@ export class EditingRuntime {
       activityBlocked: id => this.workspace?.isFormatting(id) ?? false,
       onOutcome: outcome => this.outcome(outcome), diagnose: error => this.diagnose(error, null) });
     this.workspace = new ReadingWorkspace(options.root, { buffers: this.session.buffers, diagnostics: this.diagnostics, settings: options.settings,
+      capturePreview: () => this.preview.capture(),
       onSourceActivity: () => options.onBuffersChanged?.(),
-      actions: { save: id => this.save(id), reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+      actions: { reload: id => options.reload(id), findPreview: options.findPreview, pdf: options.pdf,
+        copyFile: async id => {
+          // Reopening a path can renew its registration without remounting the editor.
+          const entry = options.entryFor(id);
+          if (!entry?.registrationId || entry.fileMissing) throw new Error('FILE_UNAVAILABLE');
+          await options.client.copyDocumentFile(id, entry.registrationId);
+        },
+        readRenderedText: (id, signal) => options.entryFor(id)?.kind === 'pdf' && options.readPdfText
+          ? options.readPdfText(id, signal) : this.preview.readRenderedText(id, signal),
+        refreshPreview: id => {
+          const run = this.active;
+          if (!run || !this.current(run) || run.entry.id !== id || this.session.buffers.isComposing(id)) return;
+          options.onPreviewChanged?.();
+          // Resource setup can fail after the file has already been read. Reacquire
+          // the scope via ensure(), which keeps the buffer and its undo history.
+          if (!run.resources) {
+            const entry = options.entryFor(id);
+            if (entry && this.previewFailure) return this.activate(entry, run.domainGeneration);
+            return;
+          }
+          return this.render(run);
+        },
+        history: id => {
+          if (options.entryFor(id)?.kind === 'pdf') return options.pdfHistory?.(id);
+          const run = this.active, registrationId = options.entryFor(id)?.registrationId;
+          if (!run || run.entry.id !== id || !registrationId) return;
+          return {
+            binding: { documentId: id, registrationId },
+            client: options.textClient,
+            current: () => this.current(run) && options.entryFor(id)?.registrationId === registrationId,
+          };
+        },
         toggleHtmlScripts: options.htmlScriptsAvailable ? id => this.toggleHtmlScripts(id) : undefined },
-      onView: (view, id) => {
-        options.onPreviewChanged?.(); options.onView(view, id);
+      onView: (view, id, change) => {
+        if (change === 'layout') options.onPreviewChanged?.();
+        options.onView(view, id, change);
         const run = this.active;
         if (!run || run.entry.id !== id || run.abort.signal.aborted) return;
         const previous = run.entry.viewState;
         run.entry = { ...run.entry, viewState: view };
+        if (change === 'zoom') return;
         if (view.kind === 'html' && view.mode === 'source' && this.resetHtmlScripts(run)) void this.render(run);
         else if (view.kind === 'html' && previous.kind === 'html' && previous.mode === 'source' &&
           view.mode !== 'source' && this.enableDefaultHtmlScripts(run)) void this.render(run);
@@ -94,14 +131,19 @@ export class EditingRuntime {
       if (!this.session.buffers.has(event.documentId)) return;
       if (this.session.buffers.isComposing(event.documentId)) { this.disableHtmlScripts(); return; }
       const revision = this.session.buffers.get(event.documentId).revision;
-      if (revision === run.revision || !run.resources) return;
+      const htmlHistory = event.type === 'history' && run.entry.kind === 'html';
+      if (htmlHistory) this.staticHtmlDocuments.delete(event.documentId);
+      else if (revision === run.revision || !run.resources) return;
       this.resetHtmlScripts(run);
       options.onPreviewChanged?.(); run.revision = revision; this.readyStamp = undefined;
-      void this.preview.update(this.session.buffers.capturePreview(event.documentId), { immediate: event.type === 'replace' });
+      if (htmlHistory) {
+        this.enableDefaultHtmlScripts(run);
+        void this.render(run);
+      } else void this.preview.update(this.session.buffers.capturePreview(event.documentId), { immediate: event.type === 'replace' });
     });
   }
 
-  async activate(entry: DocumentEntry, domainGeneration: number): Promise<void> {
+  async activate(entry: DocumentEntry, domainGeneration: number, allowLargeHtml = false): Promise<void> {
     if (this.disposed) return;
     const releaseIdle = this.preview.holdIdle();
     try {
@@ -111,24 +153,48 @@ export class EditingRuntime {
     const run: Activation = { entry, domainGeneration, rendererGeneration: -1, abort: new AbortController(), revision: -1 };
     this.active = run; this.readyStamp = undefined; this.previewFailure = undefined;
     const presentation = this.session.buffers.has(entry.id) ? this.workspace.setDocument(entry)
-      : this.workspace.setDocument(entry, { title: messageRef('status.readingSource') });
+      : this.workspace.setDocument(entry, { loading: true, title: messageRef('status.readingSource'), actions: [] });
     if (!presentation.accepted) throw new Error(presentation.reason);
     await this.clearPreview(previous);
     if (!this.current(run)) return;
     try {
       if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', 'text-activate'));
-      await this.session.ensure(entry, domainGeneration, run.abort.signal);
+      try {
+        await this.session.ensure(entry, domainGeneration, run.abort.signal, allowLargeHtml);
+      } catch (cause) {
+        if (entry.kind !== 'html' || !entry.registrationId || !(cause instanceof ReaderFailure)
+          || this.session.buffers.has(entry.id)) throw cause;
+        const limit = cause.error.code === 'FILE_TOO_LARGE';
+        if (!limit && !(allowLargeHtml && cause.error.code === 'LINE_LIMIT')) throw cause;
+        await this.openHtmlPages(run, entry.registrationId, limit ? undefined : cause.error);
+        return;
+      }
       if (!this.current(run)) return;
-      const accepted = this.workspace.setDocument(entry);
+      const accepted = this.workspace.setDocument(run.entry);
       if (!accepted.accepted) throw new Error(accepted.reason);
+      void this.workspace.refreshHistory();
       this.releaseActive?.(); this.releaseActive = this.session.buffers.retain(entry.id);
       run.revision = this.session.buffers.get(entry.id).revision;
       this.diagnostics.clear(entry.id, 'read');
+      // The editor is the entire document surface. No resource lease or
+      // second, read-only CodeMirror instance is needed for these files.
+      if (isSourceOnly(entry.kind)) {
+        this.readyStamp = { documentId: entry.id, generation: domainGeneration, bufferRevision: run.revision };
+        this.options.onEvent({ type: 'ready', documentId: entry.id, generation: domainGeneration, outline: [] });
+        this.notify();
+        return;
+      }
       this.workspace.setPreviewStatus({ documentId: entry.id, pending: true, stale: true, message: messageRef('preview.updating') });
+      const { textResourceSource } = await import('./text-resource-source');
+      if (!this.current(run)) return;
       const lease = await textResourceSource(this.options.client, this.options.textClient, error => this.diagnose(error, entry.id, 'resource')).open(entry, domainGeneration, run.abort.signal);
       if (!this.current(run)) { await lease.dispose(); return; }
       run.resources = lease;
-      this.enableDefaultHtmlScripts(run);
+      // Archives count as unsaved edits, but have a known saved version. Keep user drafts static.
+      const buffer = this.session.buffers.get(entry.id);
+      if (buffer.revision === run.revision && this.session.buffers.selectedHistoryVersion(entry.id) !== undefined) {
+        this.enableDefaultHtmlScripts(run);
+      }
       await this.render(run);
     } catch (cause) {
       if (!this.current(run)) return;
@@ -136,21 +202,61 @@ export class EditingRuntime {
       this.previewFailure = error;
       this.diagnose(error, entry.id, this.session.buffers.has(entry.id) ? 'resource' : 'read');
       if (!this.session.buffers.has(entry.id)) this.workspace.setDocument(entry, { title: messageRef('status.sourceFailed'), message: errorMessageRef(error) });
-      this.workspace.setPreviewStatus({ documentId: entry.id, pending: false, stale: true, message: errorMessageRef(error) });
+      this.workspace.setPreviewStatus({ documentId: entry.id, failed: true, stale: true, message: errorMessageRef(error) });
       this.options.onEvent({ type: 'failed', documentId: entry.id, generation: domainGeneration, error, retainedBody: false });
       this.notify();
     }
     } finally { releaseIdle(); }
   }
-  private async render(run: Activation): Promise<void> {
+  isPaged(id: string): boolean {
+    return this.active?.entry.id === id && !!this.active.paged;
+  }
+  private async openHtmlPages(run: Activation, registrationId: string, failure?: ReaderError): Promise<void> {
+    if (!this.current(run)) return;
+    const { entry, domainGeneration } = run;
+    const { htmlPages } = await import('../ui/html-pages');
+    const binding = { documentId: entry.id, registrationId };
+    const restart = (preview: boolean) => {
+      const current = this.options.entryFor(entry.id);
+      if (!current || !this.current(run)) return;
+      if (preview && current.viewState.kind === 'html' && current.viewState.mode === 'source') {
+        const viewState = { ...current.viewState, mode: 'preview' as const };
+        this.options.onView(viewState, current.id, 'layout');
+        void this.activate({ ...current, viewState }, domainGeneration, true);
+      } else void this.activate(current, domainGeneration, preview);
+    };
+    const content = await htmlPages({
+      signal: run.abort.signal,
+      read: (index, revision) => this.options.textClient.readHtmlPage(binding, index, revision),
+      preview: () => restart(true), reload: () => restart(false),
+    });
+    if (!this.current(run)) return;
+    this.releaseActive?.(); this.releaseActive = undefined;
+    const presentation = this.workspace.setDocument(entry, { content });
+    if (!presentation.accepted) throw new Error(presentation.reason);
+    run.paged = true;
+    this.diagnostics.clear(entry.id, 'read');
+    this.diagnostics.remove(entry.id, 'system', 'external-update');
+    if (failure) this.workspace.showFeedback(errorMessageRef(failure));
+    this.readyStamp = { documentId: entry.id, generation: domainGeneration, bufferRevision: -1 };
+    this.options.onEvent({ type: 'ready', documentId: entry.id, generation: domainGeneration, outline: [] });
+    this.notify();
+  }
+  private async render(run: Activation, fallbackError?: ReaderError): Promise<void> {
     if (!this.current(run) || !run.resources || this.session.buffers.isComposing(run.entry.id)) return;
     const snapshot = this.session.buffers.capturePreview(run.entry.id);
-    run.revision = snapshot.bufferRevision; run.rendererGeneration = ++this.generation; this.readyStamp = undefined; this.previewFailure = undefined;
+    const generation = ++this.generation;
+    run.revision = snapshot.bufferRevision; run.rendererGeneration = generation; this.readyStamp = undefined; this.previewFailure = undefined;
     const view = run.entry.viewState;
     await this.preview.activate(run.entry, run.rendererGeneration, { snapshot, resources: run.resources.resources,
       resourceScopeToken: run.resources.resourceScopeToken, sourceViewport: this.workspace.editor.sourceViewport,
       formatting: view.kind !== 'pdf' && view.codePreviewFormatting, wrap: view.kind !== 'pdf' && view.wrap,
       allowHtmlScripts: view.kind === 'html' ? run.htmlScriptRevision === snapshot.bufferRevision : undefined });
+    // Only explain the fallback if it actually displayed a static page. A failed
+    // or superseded fallback must not also leave a toast behind.
+    if (fallbackError && this.current(run) && this.preview.isInteractive(run.entry.id, generation)) {
+      this.workspace.showFeedback(errorMessageRef(fallbackError));
+    }
   }
   private enableDefaultHtmlScripts(run: Activation): boolean {
     const view = run.entry.viewState, buffers = this.session.buffers;
@@ -185,8 +291,9 @@ export class EditingRuntime {
     } catch (cause) {
       if (this.current(run)) {
         const revoked = this.resetHtmlScripts(run);
-        this.workspace.showFeedback(errorMessageRef(normalizeError(cause, 'html-script-preview')));
-        if (revoked) await this.render(run);
+        const error = normalizeError(cause, 'html-script-preview');
+        if (revoked) await this.render(run, error);
+        else this.workspace.showFeedback(errorMessageRef(error));
       }
     } finally {
       if (this.htmlScriptPrompt === version) this.htmlScriptPrompt = undefined;
@@ -244,8 +351,11 @@ export class EditingRuntime {
   navigate(target: OutlineTarget): Promise<void> { return this.preview.navigate(target); }
   isInteractive(documentId: string, generation: number): boolean {
     const run = this.active;
-    return !!run && this.current(run) && run.entry.id === documentId && run.domainGeneration === generation
-      && this.preview.isInteractive(documentId, run.rendererGeneration);
+    if (!run || !this.current(run) || run.entry.id !== documentId || run.domainGeneration !== generation) return false;
+    if (run.paged) return true;
+    return isSourceOnly(run.entry.kind)
+      ? !!this.readyStamp && this.workspace.editor.documentId === documentId
+      : this.preview.isInteractive(documentId, run.rendererGeneration);
   }
   /** Text product links receive preview generations, while Controller receives domain generations. */
   isPreviewInteractive(documentId: string, generation: number): boolean { return this.preview.isInteractive(documentId, generation); }
@@ -254,8 +364,8 @@ export class EditingRuntime {
       signal.throwIfAborted();
       const run = this.active;
       if (!run || !this.current(run)) throw new DOMException('No current preview', 'AbortError');
-      const revision = this.session.buffers.get(run.entry.id).revision;
-      if (this.readyStamp?.documentId === run.entry.id && this.readyStamp.generation === run.domainGeneration && this.readyStamp.bufferRevision === revision) return;
+      if (this.readyStamp?.documentId === run.entry.id && this.readyStamp.generation === run.domainGeneration &&
+          (run.paged || isSourceOnly(run.entry.kind) || this.readyStamp.bufferRevision === this.session.buffers.get(run.entry.id).revision)) return;
       if (this.previewFailure) throw this.previewFailure;
       await new Promise<void>((resolve, reject) => {
         const done = () => { signal.removeEventListener('abort', abort); this.waiters.delete(done); resolve(); };
@@ -271,7 +381,8 @@ export class EditingRuntime {
     const stamp = { documentId: run.entry.id, generation: run.domainGeneration };
     if (event.type === 'pending') {
       this.previewFailure = undefined; this.readyStamp = undefined;
-      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: true, stale: event.renderedRevision !== event.stamp.bufferRevision });
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: true,
+        stale: event.renderedRevision !== null && event.renderedRevision !== event.stamp.bufferRevision });
       for (const category of ['parse', 'format', 'resource'] as const) this.diagnostics.begin({ ...event.stamp, documentId: run.entry.id, generation: run.domainGeneration, category });
     } else if (event.type === 'ready') {
       this.previewFailure = undefined;
@@ -280,12 +391,14 @@ export class EditingRuntime {
       this.options.onEvent({ ...stamp, type: 'ready', outline: event.outline }); this.notify();
     } else if (event.type === 'failed') {
       if (this.resetHtmlScripts(run)) {
-        this.workspace.showFeedback(errorMessageRef(event.error));
-        void this.render(run);
+        void this.render(run, event.error);
         return;
       }
       this.previewFailure = event.error;
-      this.workspace.setPreviewStatus({ documentId: run.entry.id, pending: false, stale: true, message: errorMessageRef(event.error) });
+      this.workspace.setPreviewStatus({ documentId: run.entry.id, failed: true, stale: true, message: errorMessageRef(event.error) });
+      if (!event.retainedBody && event.error.code === 'TOO_MANY_NODES' && run.entry.kind === 'markdown') {
+        this.workspace.showMarkdownSourceAfterLimit(run.entry.id);
+      }
       this.previewDiagnostic(event.error, event, 'parse');
       this.options.onEvent({ ...stamp, type: 'failed', error: event.error, retainedBody: event.retainedBody }); this.notify();
     } else if (event.type === 'captured') this.options.onEvent({ ...stamp, type: 'captured', viewState: this.workspace.captureView(event.viewState) ?? event.viewState });
@@ -322,7 +435,7 @@ export class EditingRuntime {
     if (outcome.status === 'committed') {
       this.options.onDiskSaved?.(id);
       this.diagnostics.clear(id, 'save');
-      if (this.active?.entry.id === id) this.workspace.showFeedback(this.session.buffers.has(id) && this.session.buffers.get(id).dirty ? messageRef('status.savedNewChanges') : messageRef('status.saved'));
+      if (this.active?.entry.id === id) void this.workspace.refreshHistory();
       if (outcome.durabilityWarning) this.diagnostics.add({ documentId: id, category: 'save', code: 'SAVE_DURABILITY', severity: 'warning', message: outcome.durabilityWarning, messageKey: 'error.save_durability' });
     } else if (outcome.status === 'failed') this.diagnose(outcome.error, id, 'save');
     else if (pending) this.diagnostics.add({ documentId: id, category: 'save', id: 'save-recovery', code: 'SAVE_UNRESOLVED', severity: 'error',

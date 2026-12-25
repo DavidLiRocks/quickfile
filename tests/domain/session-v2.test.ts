@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../fixtures/session/v1-order.json';
 import { reduceDocumentState as reduce } from '../../src/app/document-store';
-import { defaultViewState } from '../../src/domain/document';
+import { defaultViewState, ZOOM_PERCENTAGES } from '../../src/domain/document';
 import { ReaderFailure } from '../../src/domain/errors';
-import { migrateSessionV1, parseSessionSnapshot } from '../../src/session/schema';
+import { migrateSessionV1, parseSessionSnapshot, parseViewState } from '../../src/session/schema';
 import { restoreDocumentState, sessionContent } from '../../src/session/snapshot';
 import { register, registration } from './helpers';
 
@@ -23,6 +23,56 @@ it('normalizes historical HTML wrapping while retaining its mode, anchor and spl
 });
 
 describe('v2 migration and strict session contract', () => {
+  const textViews = [defaultViewState('markdown'), defaultViewState('html'), defaultViewState('text'), defaultViewState('code')];
+  it.each(textViews)('restores $kind zoom and defaults older sessions to 100%', defaults => {
+    const { zoomPercent, ...legacyView } = defaults;
+    const kind = defaults.kind;
+    expect(zoomPercent).toBe(100);
+    expect(parseViewState(legacyView, kind)).toEqual(defaults);
+    for (const percent of ZOOM_PERCENTAGES) {
+      const view = { ...legacyView, zoomPercent: percent };
+      expect(parseViewState(view, kind)).toEqual(view);
+    }
+    for (const invalid of [null, '125', 0, 101, 201]) {
+      expect(() => parseViewState({ ...legacyView, zoomPercent: invalid }, kind)).toThrow(ReaderFailure);
+    }
+  });
+
+  it.each(['fit-width', 'fit-page'])('preserves PDF %s without accepting a fixed scale', mode => {
+    const view = { ...defaultViewState('pdf'), page: 7, zoom: { mode } };
+    expect(parseViewState(view, 'pdf')).toEqual(view);
+    expect(() => parseViewState({ ...view, zoom: { mode, value: 1 } }, 'pdf')).toThrow();
+  });
+
+  it.each(['code', 'text'] as const)('restores legacy %s views in the editor, retaining wrapping and source position', kind => {
+    for (const mode of ['preview', 'split']) {
+      const view = { ...defaultViewState(kind), mode, driver: 'preview', codePreviewFormatting: true, syncEnabled: true,
+        wrap: true, sourceLine: 42, sourceLineRatio: .5, sourceX: 16 };
+      expect(parseViewState(view, kind)).toEqual({ ...view, mode: 'source', driver: 'source', codePreviewFormatting: false, syncEnabled: false });
+    }
+  });
+
+  it('expands once on distinct files, even across restarts and background registrations', () => {
+    const first = register(['A', 'A']);
+    expect(first.layout).toMatchObject({ sidebarVisible: false, sidebarAutoExpand: true });
+    const restored = restoreDocumentState({ ...sessionContent(first), revision: 1 }, []);
+    const second = reduce(restored, { type: 'REGISTER_BATCH', activate: false, at: 2,
+      batch: { successes: [{ inputIndex: 0, document: registration('B') }], failures: [] } });
+    expect(second.layout).toMatchObject({ sidebarVisible: true, sidebarAutoExpand: false });
+    const single = reduce(second, { type: 'CLOSE', documentId: 'B', at: 3 });
+    expect(single.layout.sidebarVisible).toBe(true);
+    const hidden = reduce(single, { type: 'LAYOUT_CHANGED', layout: { ...single.layout, sidebarVisible: false } });
+    expect(register(['B'], restoreDocumentState({ ...sessionContent(hidden), revision: 4 }, [])).layout.sidebarVisible).toBe(false);
+  });
+
+  it('preserves old sidebar choices and recognizes the old width-based outline default', () => {
+    const saved = snapshot();
+    const layout = { sidebarVisible: false, outlineVisible: true, sidebarWidth: 228, outlineWidth: 216, windowWidth: 1180, windowHeight: 800 };
+    expect(restoreDocumentState({ ...saved, layout }, []).layout).toMatchObject({ sidebarAutoExpand: false, outlineAuto: true });
+    expect(restoreDocumentState({ ...saved, layout: { ...layout, windowWidth: 900 } }, []).layout.outlineAuto).toBe(false);
+    expect(restoreDocumentState({ ...saved, layout: { ...layout, outlineVisible: false } }, []).layout.outlineAuto).toBe(false);
+  });
+
   it.each(fixture.cases)('preserves legacy visible order: $name', ({ source, expected }) => {
     const migrated = migrateSessionV1(legacy(source), fixture.migrationAt);
     expect(migrated.order).toEqual(expected);
@@ -49,8 +99,8 @@ describe('v2 migration and strict session contract', () => {
     const restored = restoreDocumentState(saved, []);
     expect(restored.order).toEqual(state.order);
     expect(restored.layout).toEqual(state.layout);
-    expect(restored.documents[2].viewState).toMatchObject({ kind: 'text', mode: 'preview', wrap: false, splitRatio: .7, sourceLine: 15 });
-    expect(restored.documents[1]).toMatchObject({ kind: 'code', language: 'json', viewState: { kind: 'code', codePreviewFormatting: true, wrap: false } });
+    expect(restored.documents[2].viewState).toMatchObject({ kind: 'text', mode: 'source', wrap: false, splitRatio: .7, sourceLine: 15 });
+    expect(restored.documents[1]).toMatchObject({ kind: 'code', language: 'json', viewState: { kind: 'code', mode: 'source', codePreviewFormatting: false, wrap: false } });
   });
 
   it.each([
@@ -67,6 +117,8 @@ describe('v2 migration and strict session contract', () => {
     (x: any) => { delete x.documents[0].viewState.wrap; },
     (x: any) => { x.layout.sidebarWidth = 0; },
     (x: any) => { x.layout.outlineWidth = Infinity; },
+    (x: any) => { x.layout.sidebarAutoExpand = 1; },
+    (x: any) => { x.layout.outlineAuto = null; },
     (x: any) => { x.documents[0].fingerprint = null; },
     (x: any) => { x.order.extra = []; },
   ])('rejects invalid v2 metadata before enqueue or restore', mutate => {

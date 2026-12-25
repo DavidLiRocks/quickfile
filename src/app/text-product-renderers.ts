@@ -13,7 +13,7 @@ type LinkClient = Pick<NativeClient, 'registerLink' | 'issueLinkGesture' | 'reso
 export interface TextProductRendererOptions {
   observer?:ProductRendererObserver;
   webPages?: HtmlWebPageService;
-  client: Pick<NativeClient, 'resolveResource' | 'readResource'> & LinkClient & Partial<Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>>;
+  client: Pick<NativeClient, 'resolveResource' | 'readResource'> & LinkClient & Partial<Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview' | 'printHtmlPreview'>>;
   links?: LinkClient | ((context: RenderContext) => LinkClient);
   interactive?: (context: RenderContext) => boolean;
   onLinkIntent?: () => void;
@@ -66,7 +66,8 @@ export function createTextProductRendererFactory(options: TextProductRendererOpt
     check(context); const resources = createNativeHtmlResourceService(options.client);
     // The main reader explicitly selects static or scripted. Other hosts retain the empty-shell compatibility path.
     const webPages = previewOptions?.allowHtmlScripts === false ? undefined : options.webPages ??
-      (options.client.createHtmlPreview && options.client.closeHtmlPreview ? createNativeHtmlWebPageService({ createHtmlPreview: options.client.createHtmlPreview, closeHtmlPreview: options.client.closeHtmlPreview }) : undefined);
+      (options.client.createHtmlPreview && options.client.closeHtmlPreview ? createNativeHtmlWebPageService({ createHtmlPreview: options.client.createHtmlPreview, closeHtmlPreview: options.client.closeHtmlPreview, printHtmlPreview: options.client.printHtmlPreview }) : undefined);
+    check(context);
     return createHtmlAdapter({ webPages, allowScripts: previewOptions?.allowHtmlScripts, resources: { async read(authority, reference, base, signal) {
       // The explicitly tagged resource authority carries the genuine independent native token.
       if (!resourceAuthorityToken(authority)) throw new Error('RESOURCE_UNAVAILABLE');

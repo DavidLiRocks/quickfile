@@ -3,7 +3,7 @@ import type {} from './fixture';
 const row = (page: Page, id: string) => page.locator(`[data-document-id="${id}"] .doc-activate`);
 async function start(page: Page) {
   await page.goto('/tests/integration-shell/fixture.html'); await page.waitForFunction(() => !!window.shellTest);
-  await page.evaluate(() => window.shellTest.open(['md', 'other', 'html'])); await expect(page.locator('.load-status')).toBeHidden();
+  await page.evaluate(() => window.shellTest.open(['other', 'md', 'html'])); await expect(page.locator('.load-status')).toBeHidden();
 }
 async function newerArrow(page: Page) {
   await row(page, 'html').focus(); await page.keyboard.press('ArrowDown');
@@ -18,7 +18,9 @@ test('RV02-M1-001: an accepted batch waiting behind close/flush retains a newer 
   await start(page); await page.evaluate(() => { window.shellTest.holdSaves(true); void window.shellTest.app().close('md'); });
   await expect(row(page, 'md')).toHaveCount(0); await page.evaluate(() => { void window.shellTest.open(['pdf']); }); await newerArrow(page);
   await page.evaluate(() => window.shellTest.holdSaves(false)); await stillOther(page);
-  expect(await page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['pdf', 'html', 'other']);
+  expect(await page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['html', 'other', 'pdf']);
+  await page.locator('.qf-md-source').focus();
+  expect(await page.evaluate(() => window.shellTest.snapshot().order.readingIds)).toEqual(['html', 'other', 'pdf']);
 });
 
 test('RV02-M1-001: an in-flight picker adopts its successes without reversing newer selection or restoring old focus', async ({ page }) => {
@@ -59,6 +61,8 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     const widthField: 'sidebarWidth' | 'outlineWidth' = side === 'sidebar' ? 'sidebarWidth' : 'outlineWidth';
     const visibleField: 'sidebarVisible' | 'outlineVisible' = side === 'sidebar' ? 'sidebarVisible' : 'outlineVisible';
     const preferred = await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField);
+    // Wait for the opening transition before sampling a fixed drag coordinate.
+    await divider.hover({ trial: true, position: { x: 4, y: 160 } });
     const box = (await divider.boundingBox())!; await page.mouse.move(box.x + 4, 200); await page.mouse.down();
     await page.mouse.move(box.x + (side === 'sidebar' ? 44 : -36), 200);
     await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().width)).not.toBe(preferred);
@@ -67,9 +71,9 @@ for (const side of ['sidebar', 'outline'] as const) for (const cancel of ['Escap
     await page.mouse.up(); await expect(page.locator('.resize-shield')).toHaveCount(0);
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred);
-    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
+    const toggle = side === 'sidebar' ? page.getByRole('button', { name: 'Collapse Sidebar', exact: true }) : page.getByRole('button', { name: 'Document outline', exact: true });
     await toggle.click(); expect(await page.evaluate((field: 'sidebarVisible' | 'outlineVisible') => window.shellTest.snapshot().layout[field], visibleField)).toBe(false); await expect(panel).toBeHidden();
-    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
+    await (side === 'sidebar' ? page.getByRole('button', { name: 'Expand Sidebar', exact: true }) : toggle).click(); await expect(panel).toBeVisible();
     await divider.focus(); await page.keyboard.press(side === 'sidebar' ? 'ArrowRight' : 'ArrowLeft');
     expect(await page.evaluate((field: 'sidebarWidth' | 'outlineWidth') => window.shellTest.snapshot().layout[field], widthField)).toBe(preferred + 8);
     expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBe(preferred + 8);

@@ -11,8 +11,10 @@ import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import { abortHtml, type HtmlDocument, type HtmlParseService } from './model';
 import type { HtmlAdapterOptions, HtmlLinkLease, HtmlWebPageLease } from './services';
 import { createHtmlWorkerParser } from './worker-client';
+import { presentationSlides } from './slide-navigation';
 import { acceptHtmlMessage, HtmlMessageRateLimit, normalizeHtmlAnchor, type HtmlFrameEnvelope } from './product-protocol';
 import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-runtime';
+
 
 const packagedStaticBridge = packagedPreviewScript('staticHtml');
 
@@ -35,6 +37,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
   let requestId = 0, interactive = true;
+  let presentation = false, printing = false;
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
@@ -67,19 +70,24 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     const link = parsed!.links.find(candidate => candidate.id === id); if (!link) return;
     if (link.anchorId) { await send('NAVIGATE', { anchorId: link.anchorId, ratio: 0, fallbackRatio: 0 }); return; }
     if (link.missing) { diagnose('ANCHOR_MISSING'); return; }
+    // Scripted frames may navigate parsed anchors, but cannot request native link actions.
+    if (usesScriptedPage()) return;
     const command = commands.get(id);
     if (command && options.links) await options.links.activate(command.commandId, signal);
     else diagnose('LINK_UNAVAILABLE');
   }
-  const usesScriptedPage = () => !!(parsed?.localScripts || parsed?.hasEventHandlers);
+  const allowScripts = !!options.webPages && options.allowScripts === true;
+  const usesScriptedPage = () => !!(parsed?.localScripts || parsed?.hasEventHandlers || parsed?.hasRemoteResources);
   async function buildDocument(): Promise<string> {
     // The original HTML has already been parsed, stripped and URL-rewritten in a worker.
     // This second independent pass sees only inert structure and validated passive data.
     let safe: string;
     try {
       safe = DOMPurify.sanitize(parsed!.html, {
-        WHOLE_DOCUMENT: true, ADD_TAGS: parsed!.localScripts ? ['style', 'link'] : ['style'], ADD_ATTR: ['disabled', 'tabindex'],
-        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math'],
+        WHOLE_DOCUMENT: true, ADD_TAGS: usesScriptedPage() ? ['style', 'link'] : ['style'],
+        ADD_ATTR: ['disabled', 'tabindex', 'integrity', 'crossorigin'],
+        FORBID_TAGS: ['script', 'base', 'meta', 'iframe', 'frame', 'object', 'embed', 'form',
+          ...(allowScripts ? [] : ['svg'])],
         FORBID_ATTR: ['srcset', 'action', 'formaction', 'target', 'download', 'ping', 'nonce', 'srcdoc'],
         ALLOW_DATA_ATTR: true,
       });
@@ -89,6 +97,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     }
     if (usesScriptedPage()) {
       const doc = new DOMParser().parseFromString(safe, 'text/html');
+      presentation = !!presentationSlides(doc);
       const markers = doc.querySelectorAll('template[data-qf-script]');
       const scripts = parsed!.localScripts ?? [];
       if (markers.length !== scripts.length) throw new Error('HTML_SCRIPT_FAILED');
@@ -96,6 +105,8 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         const marker = markers[index];
         if (marker.getAttribute('data-qf-script') !== String(index)) throw new Error('HTML_SCRIPT_FAILED');
         const script = doc.createElement('script'); script.src = source.reference;
+        if (source.integrity) script.integrity = source.integrity;
+        if (source.anonymous) script.crossOrigin = 'anonymous';
         if (source.module) script.type = 'module';
         if (source.defer) script.defer = true;
         if (source.async) script.async = true;
@@ -104,6 +115,14 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       }
       // These attributes are inert through both sanitizers. Restore them only in
       // the detached document that will be served inside the opaque preview.
+      if (allowScripts) for (const button of doc.querySelectorAll('dialog > button[data-qf-dialog-close]')) {
+        button.id = 'close';
+        button.removeAttribute('data-qf-dialog-close');
+      }
+      if (parsed!.hasRemoteResources) for (const image of doc.querySelectorAll<HTMLImageElement>('img[data-qf-src]')) {
+        image.src = image.dataset.qfSrc!;
+        delete image.dataset.qfSrc;
+      }
       if (parsed!.hasEventHandlers) for (const element of doc.querySelectorAll(`[${htmlEventMarker}]`)) {
         const handlers: [string, string][] = JSON.parse(element.getAttribute(htmlEventMarker)!);
         element.removeAttribute(htmlEventMarker);
@@ -111,6 +130,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       }
       const bridge = doc.createElement('script'); bridge.src = '__qf_bridge.js'; bridge.defer = true;
       bridge.dataset.qfToken = token; bridge.dataset.qfGeneration = String(context!.generation); bridge.dataset.qfScripted = 'true';
+      if (allowScripts && !usesWindowsPreviewRuntime()) bridge.dataset.qfPrint = 'true';
       doc.body.append(bridge);
       // Served from a distinct native origin with a response CSP; no inherited app CSP.
       return '<!doctype html>' + doc.documentElement.outerHTML;
@@ -128,7 +148,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     parser = (options.createParser ?? createHtmlWorkerParser)(async (reference, base, readSignal) => {
       check(); if (!options.resources) throw new Error('RESOURCE_UNAVAILABLE');
       const result = await options.resources.read(input, reference, base, readSignal); check(); return result;
-    }, { allowLocalScripts: !!options.webPages, allowScripts: !!options.webPages && options.allowScripts === true });
+    }, { allowLocalScripts: !!options.webPages, allowScripts, allowRemoteResources: allowScripts });
     parsed = await abortable(parser.parse(bytes, signal), signal); check(); parser.dispose(); parser = undefined;
     if (options.links && !usesScriptedPage()) for (const link of parsed.links) if (link.reference) {
       const task = options.links.register(input, link.reference, signal).then(async lease => {
@@ -179,9 +199,13 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         const current = document.createElement('iframe'); frame = current;
         const scripted = usesScriptedPage();
         current.title = scripted ? 'HTML 本地网页' : 'HTML 静态文档'; current.className = 'html-reader'; current.sandbox.add('allow-scripts');
-        current.referrerPolicy = 'no-referrer'; current.style.cssText = 'display:block;border:0;width:100%;height:100%;min-height:120px;background:white';
+        // Scale the existing browsing context, keeping its painted bounds in the pane.
+        current.referrerPolicy = 'no-referrer';
+        current.style.cssText = `display:block;border:0;background:white;transform-origin:top left;
+          width:calc(100% / var(--rw-scale,1));height:calc(100% / var(--rw-scale,1));
+          min-height:calc(120px / var(--rw-scale,1));transform:scale(var(--rw-scale,1))`;
         if (scripted) {
-          pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts, options.allowScripts === true).then(async lease => {
+          pageTask = options.webPages!.create(authority!, srcdoc, parsed!.inlineScripts, allowScripts).then(async lease => {
             if (disposed || signal.aborted) { await lease.dispose(); throw abortHtml(); }
             webPage = lease; return lease;
           });
@@ -207,7 +231,15 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
             }
             else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
             else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
-            else if (data.type === 'LINK' && mounted && !scripted) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
+            else if (data.type === 'PRINT' && allowScripts && mounted && interactive && webPage?.print && !printing
+              && document.activeElement === current && navigator.userActivation?.isActive) {
+              // A scripted page knows its bridge token. Check browser activation in the trusted host too.
+              printing = true;
+              void webPage.print(data.payload.html as string)
+                .catch(cause => diagnose(normalizeError(cause, 'html-print').code))
+                .finally(() => { printing = false; });
+            }
+            else if (data.type === 'LINK' && mounted && interactive) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
           };
           addEventListener('message', onMessage); container.append(current);
         });
@@ -225,6 +257,34 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     async navigate(target: OutlineTarget) {
       check(); if (target.kind !== 'html' || !parsed?.anchors.includes(target.anchorId)) { diagnose('ANCHOR_MISSING'); return; }
       await send('NAVIGATE', { anchorId: target.anchorId, ratio: 0, fallbackRatio: state.anchor.fallbackRatio });
+      if (presentation && interactive && document.activeElement?.matches(':is([role="treeitem"], .floating-outline button):not(:focus-visible)')) frame?.focus({ preventScroll: true });
+    },
+    async readRenderedText(request) {
+      check(); request.throwIfAborted();
+      const target = frame?.contentWindow;
+      if (!interactive || !mounted || !target) throw abortHtml();
+      const { port1, port2 } = new MessageChannel();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let cancel: () => void;
+      try {
+        return await new Promise<string>((resolve, reject) => {
+          cancel = () => reject(abortHtml());
+          request.addEventListener('abort', cancel, { once: true });
+          signal.addEventListener('abort', cancel, { once: true });
+          timer = setTimeout(() => reject(new Error('HTML_BRIDGE_TIMEOUT')), options.bridgeTimeoutMs ?? 8000);
+          port1.onmessage = ({ data }) => {
+            if (typeof data === 'string' && data.length <= LIMITS.clipboardCharacters) resolve(data);
+            else reject(new RangeError('COPY_LIMIT'));
+          };
+          target.postMessage({ version: 1, sessionToken: token, generation: context!.generation,
+            requestId: `qf-r-${++requestId}`, type: 'READ_TEXT', payload: {} }, '*', [port2]);
+        });
+      } finally {
+        request.removeEventListener('abort', cancel!);
+        signal.removeEventListener('abort', cancel!);
+        clearTimeout(timer);
+        port1.close();
+      }
     },
     getSearchTarget() {
       if (!interactive || disposed || !mounted || !frame) return null;
@@ -232,7 +292,13 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
         stamp: previewStamp ?? { documentId: context!.documentId, rendererGeneration: context!.generation, bufferRevision: 0, requestId: `html-${context!.generation}` },
         signal, isCurrent: () => interactive && !disposed && mounted, timeoutMs: options.bridgeTimeoutMs });
     },
-    setInteractive(enabled) { interactive = enabled; if (!enabled) searchTarget?.clear(); },
+    setInteractive(enabled) {
+      interactive = enabled;
+      if (!enabled) searchTarget?.clear();
+      // On open the shell can leave focus on the current file's sidebar row.
+      // Don't take it from the editor, a dialog, or another control.
+      else if (presentation && document.activeElement?.matches('body, [aria-current="page"]')) frame?.focus({ preventScroll: true });
+    },
     dispose() {
       if (disposal) return disposal;
       searchTarget?.clear(); searchTarget = undefined;

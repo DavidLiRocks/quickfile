@@ -28,6 +28,12 @@ const RECEIPT_TTL: Duration = Duration::from_secs(300);
 const DEBOUNCE: Duration = Duration::from_millis(200);
 const MAX_WAIT: Duration = Duration::from_secs(1);
 
+#[cfg(test)]
+pub(crate) fn watch_trace_elapsed() -> Duration {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
+}
+
 /// Safe codes only: the Tauri adapter maps these to document-scoped ReaderError.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WatchError(pub &'static str);
@@ -504,6 +510,17 @@ impl Actor {
             if inbox.due().is_none_or(|at| at > Instant::now()) {
                 return;
             }
+            #[cfg(test)]
+            if std::env::var_os("QF_M03_2_TIMING").is_some() {
+                eprintln!(
+                    "watch timing flush at {:?}, first age {:?}, last age {:?}, fault={}, immediate={}",
+                    watch_trace_elapsed(),
+                    inbox.first.map(|at| at.elapsed()),
+                    inbox.last.map(|at| at.elapsed()),
+                    inbox.fault,
+                    inbox.immediate,
+                );
+            }
             let fault = inbox.fault;
             *inbox = NativeMailbox::default();
             fault
@@ -577,6 +594,13 @@ fn queue_event(
     if let Ok(mut pending) = mailbox.lock() {
         let was_empty = pending.first.is_none();
         pending.signal(Instant::now(), fault, false);
+        #[cfg(test)]
+        if std::env::var_os("QF_M03_2_TIMING").is_some() {
+            eprintln!(
+                "watch timing callback at {:?}, fault={fault}",
+                watch_trace_elapsed(),
+            );
+        }
         // A full control queue already wakes the actor; retain the one event
         // slot regardless. No event allocates another IO/preparation task.
         if was_empty || fault {

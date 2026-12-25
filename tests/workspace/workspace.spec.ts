@@ -2,11 +2,147 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => { await page.goto('/tests/workspace/fixture.html'); await page.waitForFunction(() => window.workspaceReady); });
 async function clickTool(page: Page, label: string) {
-  const button = page.locator(`button[data-label="${label}"]`);
-  if (!await button.isVisible()) await page.getByRole('button', { name: '更多工具', exact: true }).click();
-  await button.click();
+  if (label === '包裹 HTML 标签') {
+    await clickTool(page, '插入');
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    return;
+  }
+  if (label === '源文替换') {
+    await clickTool(page, '查找');
+    await page.locator('.rw-search button[aria-expanded=false]').click();
+    return;
+  }
+  await page.locator('.rw-toolbar').getByRole('button', { name: label, exact: true }).click();
 }
 const ratio = (page: Page) => page.evaluate(() => (window.workspaceTest.workspace.captureView() as { splitRatio: number }).splitRatio);
+
+async function selectTitle(page: Page) {
+  await page.evaluate(() => {
+    const { view } = window.workspaceTest.workspace.editor;
+    view.focus(); view.dispatch({ selection: { anchor: 2, head: 9 } });
+  });
+  await expect(page.locator('.cm-content')).toBeFocused();
+}
+const sourceText = (page: Page) => page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString());
+
+test('editor menu: native commands, shortcuts and undo use the same selection', async ({ page }) => {
+  await selectTitle(page);
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'heading-3', operationId: 'heading' }));
+  expect(await sourceText(page)).toMatch(/^### Heading/);
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'bold', operationId: 'echo' }));
+  expect(await sourceText(page)).toMatch(/^### \*\*Heading\*\*/);
+  await page.keyboard.press('ControlOrMeta+i');
+  expect(await sourceText(page)).toMatch(/^### \*\*\*Heading\*\*\*/);
+  const body = await page.evaluate(() => navigator.platform.startsWith('Mac')) ? 'Meta+Alt+0' : 'Control+0';
+  await page.keyboard.press(body);
+  expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await sourceText(page)).toMatch(/^### \*\*\*Heading\*\*\*/);
+  await page.keyboard.press(body);
+  expect(await sourceText(page)).toMatch(/^\*\*\*Heading\*\*\*/);
+});
+
+test('editor menu: Alt+Shift+F formats source once, without taking over Find or list search', async ({ page }) => {
+  const original = await page.evaluate(() => {
+    const h = window.workspaceTest;
+    h.set('code');
+    h.workspace.editor.view.focus();
+    return h.buffers.get('code').state.doc.toString();
+  });
+  const format = page.getByRole('button', { name: '格式化源文', exact: true });
+  await expect(format).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+F');
+  await expect(format).toHaveAttribute('title', /⌥⇧F|Alt\+Shift\+F/);
+  await page.keyboard.press('Alt+Shift+f');
+  const state = () => page.evaluate(() => {
+    const buffer = window.workspaceTest.buffers.get('code');
+    return { text: buffer.state.doc.toString(), revision: buffer.revision };
+  });
+  await expect.poll(state).toEqual({ text: '{\n  "b": 2,\n  "a": 1\n}\n', revision: 1 });
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'format-source', operationId: 'echo' }));
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await state()).toEqual({ text: original, revision: 2 });
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(page.getByRole('searchbox', { name: '源文查找' })).toBeFocused();
+});
+
+test('editor menu: Option-produced characters, IME, auto-repeat and busy formatting', async ({ page }) => {
+  await selectTitle(page);
+  const results = await page.evaluate(() => {
+    const h = window.workspaceTest;
+    const press = (extra: KeyboardEventInit = {}) => h.workspace.editor.view.contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Ï', code: 'KeyF', altKey: true, shiftKey: true, ...extra }),
+    );
+    const markdown = press();
+    h.set('code'); h.workspace.editor.view.focus(); h.delayed(true);
+    const composing = press({ isComposing: true });
+    const listSearch = press({ key: 'k', code: 'KeyK', metaKey: true, altKey: false, shiftKey: false });
+    const extraModifier = press({ ctrlKey: true });
+    const repeat = press({ repeat: true });
+    const idle = !h.workspace.isFormatting('code');
+    const format = press();
+    const busy = h.workspace.isFormatting('code');
+    const held = press({ repeat: true });
+    h.finishFormat();
+    return { markdown, composing, listSearch, extraModifier, repeat, idle, format, busy, held };
+  });
+  // dispatchEvent returns false when the editor consumes the keystroke.
+  expect(results).toEqual({ markdown: true, composing: true, listSearch: true, extraModifier: true,
+    repeat: false, idle: true, format: false, busy: true, held: false });
+});
+
+test('editor menu: insert forms retain selected text and do not edit another document', async ({ page }) => {
+  await selectTitle(page);
+  const mac = await page.evaluate(() => navigator.platform.startsWith('Mac'));
+  await page.keyboard.press(mac ? 'Meta+Alt+k' : 'Control+k');
+  const popup = page.locator('.rw-popover[role=dialog]');
+  await expect(popup.locator('input').nth(1)).toHaveValue('Heading');
+  await popup.locator('input').first().fill('https://example.com/test');
+  await popup.getByRole('button', { name: '插入', exact: true }).click();
+  expect(await sourceText(page)).toMatch(/^# \[Heading\]\(https:\/\/example.com\/test\)/);
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await page.evaluate(() => window.workspaceTest.workspace.menuCommand({ command: 'table', operationId: 'table' }));
+  await popup.getByRole('spinbutton', { name: '行数' }).fill('2');
+  await popup.getByRole('spinbutton', { name: '列数' }).fill('2');
+  await popup.getByRole('button', { name: '插入', exact: true }).click();
+  expect(await sourceText(page)).toContain('|  |  |\n| --- | --- |\n|  |  |');
+  await page.keyboard.press('ControlOrMeta+Shift+i');
+  await expect(popup.locator('input').first()).toBeVisible();
+  await page.evaluate(() => window.workspaceTest.set('other'));
+  await expect(popup).toBeHidden();
+  expect(await page.evaluate(() => window.workspaceTest.buffers.get('other').dirty)).toBe(false);
+});
+
+test('editor menu: an empty style can be cancelled before typing', async ({ page }) => {
+  await selectTitle(page);
+  const before = await sourceText(page);
+  await page.evaluate(() => {
+    const { view } = window.workspaceTest.workspace.editor;
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+  });
+  await page.keyboard.press('ControlOrMeta+b');
+  expect(await sourceText(page)).toBe(before + '****');
+  await page.keyboard.press('ControlOrMeta+b');
+  expect(await sourceText(page)).toBe(before);
+  await page.keyboard.press('ControlOrMeta+Shift+x');
+  await page.keyboard.press('ControlOrMeta+Shift+x');
+  expect(await sourceText(page)).toBe(before);
+});
+
+test('editor menu: rejects preview, sidebar, composition, and non-Markdown targets', async ({ page }) => {
+  await selectTitle(page);
+  const dirty = await page.evaluate(() => {
+    const { workspace, set, buffers } = window.workspaceTest;
+    const send = () => workspace.menuCommand({ command: 'bold', operationId: crypto.randomUUID() });
+    buffers.beginComposition('md'); send(); buffers.endComposition('md');
+    document.querySelector<HTMLButtonElement>('#sidebar')!.focus(); send();
+    set('md', { mode: 'preview' }); send();
+    for (const id of ['ro', 'html', 'code']) { set(id, { mode: 'source' }); workspace.editor.view.focus(); send(); }
+    set('pdf'); send();
+    return buffers.listDirty().length;
+  });
+  expect(dirty).toBe(0);
+});
 
 test('one toolbar, one EditorView, one pixel layout and six pixel target', async ({ page }) => {
   const geometry = await page.evaluate(() => {
@@ -46,7 +182,7 @@ test('composition rejects switch, hide, empty state and disposal until compositi
     return { switch: h.set('other'), empty: h.workspace.setDocument(null), dispose: h.workspace.dispose(), id: h.workspace.editor.documentId, blocked: h.blocked };
   });
   expect(result.switch).toEqual({ accepted: false, reason: 'COMPOSING' }); expect(result.empty.accepted).toBe(false); expect(result.dispose.accepted).toBe(false); expect(result.id).toBe('md');
-  await expect(page.getByRole('button', { name: '预览视图', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '预览', exact: true })).toBeDisabled();
   await page.evaluate(() => window.workspaceTest.workspace.editor.view.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
   await expect.poll(() => page.evaluate(() => window.workspaceTest.buffers.isComposing('md'))).toBe(false);
   expect(await page.evaluate(() => window.workspaceTest.set('other'))).toEqual({ accepted: true });
@@ -57,8 +193,11 @@ test('splitter keyboard boundaries, double click and resize preserve preferred r
   await separator.focus(); await page.keyboard.press('ArrowRight'); expect(await ratio(page)).toBeCloseTo(.52);
   await page.keyboard.press('Home'); expect(await page.locator('.rw-source').evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(260, 0);
   await page.keyboard.press('End'); expect(await page.locator('.rw-preview').evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(260, 0);
-  await separator.dblclick(); expect(await ratio(page)).toBe(.5);
-  await page.evaluate(() => window.workspaceTest.set('md', { splitRatio: .7 }));
+  await separator.dblclick(); expect(await page.evaluate(() => window.workspaceTest.settings.get().split)).toEqual({ mode: 'minimum' });
+  await page.evaluate(() => {
+    window.workspaceTest.settings.setSplit({ mode: 'ratio', sourceRatio: .7 });
+    window.workspaceTest.set('md', { splitRatio: .7 });
+  });
   await page.setViewportSize({ width: 800, height: 600 }); await expect.poll(() => page.locator('.rw-preview').evaluate(node => Math.round(node.getBoundingClientRect().width))).toBe(260);
   expect(await ratio(page)).toBe(.7); await separator.click(); expect(await ratio(page)).toBe(.7);
   await page.setViewportSize({ width: 1180, height: 800 }); await expect.poll(() => page.locator('.rw-source').evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(1019 * .7, 0);
@@ -83,31 +222,39 @@ test('pointer capture crosses an opaque iframe and Escape/pointercancel/lostcapt
 
 test('literal source search counts without moving selection and replaces all with one undo', async ({ page }) => {
   const selection = await page.evaluate(() => window.workspaceTest.workspace.editor.view.state.selection.toJSON());
-  await clickTool(page, '源文替换'); await page.getByRole('searchbox', { name: '查找源文' }).fill('hello');
-  await expect(page.locator('.rw-search output')).toHaveText('3 处匹配');
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('replace'));
+  await page.getByRole('searchbox', { name: '源文查找' }).fill('hello');
+  await expect(page.locator('.rw-search output')).toHaveText('0 / 3');
   expect(await page.evaluate(() => window.workspaceTest.workspace.editor.view.state.selection.toJSON())).toEqual(selection);
-  await page.getByRole('button', { name: '区分大小写', exact: true }).click(); await expect(page.locator('.rw-search output')).toHaveText('2 处匹配');
+  await page.getByRole('button', { name: '区分大小写', exact: true }).click(); await expect(page.locator('.rw-search output')).toHaveText('0 / 2');
   await page.getByRole('textbox', { name: '替换为', exact: true }).fill('NEW'); await page.getByRole('button', { name: '全部替换', exact: true }).click();
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toContain('NEW HELLO NEW\\n');
-  await page.keyboard.press('Escape'); await clickTool(page, '撤销');
+  await page.keyboard.press('Escape'); await page.locator('.cm-content').press('ControlOrMeta+z');
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toContain('hello HELLO hello\\n');
-  await clickTool(page, '源文替换'); await page.getByRole('searchbox', { name: '查找源文' }).fill('\\n'); await expect(page.locator('.rw-search output')).toHaveText('1 处匹配');
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('replace'));
+  await page.getByRole('searchbox', { name: '源文查找' }).fill('\\n'); await expect(page.locator('.rw-search output')).toHaveText('0 / 1');
   await page.evaluate(() => window.workspaceTest.set('other')); await expect(page.locator('.rw-search')).toBeHidden();
 });
 
 test('preview search forwards to root, replacement changes to source and readonly prevents mutation', async ({ page }) => {
-  await page.getByRole('button', { name: '预览视图', exact: true }).click(); await clickTool(page, '查找');
+  await page.getByRole('button', { name: '预览', exact: true }).click();
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('find'));
   expect(await page.evaluate(() => window.workspaceTest.calls)).toContain('find:md'); await expect(page.locator('.rw-search')).toBeHidden();
-  await clickTool(page, '源文替换'); expect(await page.evaluate(() => (window.workspaceTest.workspace.captureView() as { mode: string }).mode)).toBe('source');
-  await page.keyboard.press('Escape'); await page.evaluate(() => window.workspaceTest.set('ro'));
-  const readonly = page.locator('button[data-label="源文替换"]'); await expect(readonly).toBeDisabled(); await expect(page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
-  await clickTool(page, '查找'); await page.getByRole('searchbox', { name: '查找源文' }).fill('only'); await expect(page.locator('.rw-search output')).toHaveText('1 处匹配');
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('replace'));
+  expect(await page.evaluate(() => (window.workspaceTest.workspace.captureView() as { mode: string }).mode)).toBe('source');
+  await page.keyboard.press('Escape'); await page.evaluate(() => window.workspaceTest.set('ro', { mode: 'preview' }));
+  await expect(page.locator('.rw-modes')).toBeHidden();
+  await expect(page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
+  await clickTool(page, '查找'); await page.getByRole('searchbox', { name: '源文查找' }).fill('only'); await expect(page.locator('.rw-search output')).toHaveText('0 / 1');
+  await expect(page.locator('.rw-search button[aria-expanded]')).toBeDisabled();
 });
 
-test('format source CAS refuses late output and formatting preview never edits source', async ({ page }) => {
-  await page.evaluate(() => window.workspaceTest.set('code'));
+test('legacy split code views use one editor and format source CAS refuses late output', async ({ page }) => {
+  await page.evaluate(() => window.workspaceTest.set('code', { mode: 'split', codePreviewFormatting: true }));
   const original = await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString());
-  await clickTool(page, '格式化代码预览'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toBe(original);
+  await expect(page.locator('.rw-body')).toHaveAttribute('data-mode', 'source');
+  await expect(page.locator('.rw-modes')).toBeHidden();
+  await expect(page.locator('button[data-label="格式化代码预览"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').dirty)).toBe(false);
   await clickTool(page, '格式化源文'); await expect.poll(() => page.evaluate(() => window.workspaceTest.buffers.get('code').dirty)).toBe(true);
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('code').state.doc.toString())).toContain('\n  "b": 2');
@@ -156,14 +303,15 @@ for (const stallWorker of [true, false]) {
 }
 
 test('workspace preserves its synchronization preference and newest captured reading position', async ({ page }) => {
-  await clickTool(page, '同步滚动');
+  await page.evaluate(() => window.workspaceTest.workspace.viewCommand('view-sync'));
   const merged = await page.evaluate(() => {
     const h = window.workspaceTest, old = h.entries.get('md')!.viewState;
     const captured = h.workspace.captureView({ ...old, sourceLine: 15, syncEnabled: true } as typeof old);
     return captured;
   });
   expect(merged).toMatchObject({ syncEnabled: false, sourceLine: 15 });
-  await clickTool(page, '软换行'); expect(await page.evaluate(() => window.workspaceTest.views.at(-1)!.view)).toMatchObject({ syncEnabled: false, sourceLine: 15 });
+  await page.evaluate(() => window.workspaceTest.workspace.viewCommand('view-wrap'));
+  expect(await page.evaluate(() => window.workspaceTest.views.at(-1)!.view)).toMatchObject({ syncEnabled: false, sourceLine: 15 });
 });
 
 test('real formatter worker formats JSON and preserves HTML raw text without a disk action', async ({ page }) => {
@@ -191,14 +339,15 @@ test('100KiB and 5MiB searches yield, cap results honestly, and cancel old queri
   expect(measures[2].count).toBe(0); expect(measures[2].ticks).toBeGreaterThan(2);
   for (const measured of measures) expect(measured.maxSliceMs).toBeLessThan(50);
   await page.evaluate(() => window.workspaceTest.largeDocument(5 * 1024 * 1024)); await clickTool(page, '源文替换');
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('a'); await expect(page.locator('.rw-search output')).toContainText('50,000+');
+  const search = page.getByRole('searchbox', { name: '源文查找' });
+  await search.fill('a'); await expect(page.locator('.rw-search output')).toContainText('达到检索限额');
   await expect(page.getByRole('button', { name: '全部替换', exact: true })).toBeDisabled();
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('z'); await page.getByRole('searchbox', { name: '查找源文' }).fill('a');
-  await expect(page.locator('.rw-search output')).toContainText('50,000+');
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('z'); await page.keyboard.press('Escape');
+  await search.fill('z'); await search.fill('a');
+  await expect(page.locator('.rw-search output')).toContainText('达到检索限额');
+  await search.fill('z'); await page.keyboard.press('Escape');
   await page.evaluate(() => window.workspaceTest.set('other')); await expect(page.locator('.rw-search')).toBeHidden();
   await page.evaluate(() => window.workspaceTest.largeDocument(100 * 1024, true)); await clickTool(page, '源文替换');
-  await page.getByRole('searchbox', { name: '查找源文' }).fill('needle'); await expect(page.getByRole('button', { name: '全部替换', exact: true })).toBeEnabled();
+  await search.fill('needle'); await expect(page.getByRole('button', { name: '全部替换', exact: true })).toBeEnabled();
   await page.getByRole('textbox', { name: '替换为', exact: true }).fill('found'); await page.getByRole('button', { name: '全部替换', exact: true }).click();
   await expect(page.locator('.rw-search output')).toHaveText('无匹配');
   const commitMs = await page.locator('.rw-search output').evaluate(node => Number((node as HTMLElement).dataset.replaceCommitMs)); expect(commitMs).toBeLessThan(50);
@@ -206,11 +355,11 @@ test('100KiB and 5MiB searches yield, cap results honestly, and cancel old queri
 });
 
 test('Markdown/HTML tools use the same buffer history and HTML formatter rejection preserves raw source', async ({ page }) => {
-  await page.evaluate(() => window.workspaceTest.workspace.editor.view.dispatch({ selection: { anchor: 2, head: 9 } }));
-  await clickTool(page, '加粗'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toContain('**Heading**');
-  await clickTool(page, '撤销'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').dirty)).toBe(false);
+  await selectTitle(page);
+  await page.keyboard.press('ControlOrMeta+b'); expect(await sourceText(page)).toContain('**Heading**');
+  await page.keyboard.press('ControlOrMeta+z'); expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').dirty)).toBe(false);
   await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' })); const original = await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString());
-  await clickTool(page, '包裹 HTML 标签'); await page.getByRole('textbox', { name: '标签名' }).fill('section'); await page.getByRole('button', { name: '插入', exact: true }).click();
+  await clickTool(page, '包裹 HTML 标签'); await page.getByRole('textbox', { name: '标签名' }).fill('section'); await page.locator('.rw-popover').getByRole('button', { name: '插入', exact: true }).click();
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toContain('<section></section>'); await clickTool(page, '撤销');
   await clickTool(page, '格式化源文'); await expect(page.locator('.rw-feedback')).toContainText('protected HTML structure');
   expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toBe(original);
@@ -248,20 +397,31 @@ test('diagnostics remain document scoped, do not focus on arrival, and occupy no
     h.diagnostics.begin({ documentId: 'md', category: 'parse', bufferRevision: 1, generation: 1, requestId: 'parse1' });
     for (let i = 0; i < 60; i++) h.diagnostics.add({ documentId: 'md', category: 'parse', bufferRevision: 1, generation: 1, requestId: 'parse1', code: 'SYNTAX', severity: 'error', message: `syntax ${i}`, location: { line: i + 1 } });
   });
-  await expect(page.locator('.cm-content')).toBeFocused(); await expect(page.locator('.rw-popover[aria-label="文档异常"]')).toBeHidden();
-  await page.getByRole('button', { name: '文档异常：60 项' }).click(); const popup = page.getByRole('dialog', { name: '文档异常', exact: true }); await expect(popup).toBeVisible();
+  const trigger = page.getByRole('button', { name: '文档异常：60 项' });
+  const popup = page.getByRole('dialog', { name: '诊断', exact: true });
+  await expect(page.locator('.cm-content')).toBeFocused();
+  await expect(popup).toBeHidden();
+  await expect(trigger).toHaveCSS('width', '26px');
+  await expect(trigger).toHaveCSS('color', await page.locator('.rw-modes button').first().evaluate(node => getComputedStyle(node).color));
+  await trigger.click();
+  await expect(popup).toBeVisible();
   expect(await popup.evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(360);
   expect(await page.locator('.rw-body').evaluate(node => node.clientHeight)).toBe(bodyHeight); await expect(popup).not.toContainText('other file');
   await page.keyboard.press('Escape'); await expect(popup).toBeHidden();
   await page.evaluate(() => window.workspaceTest.set('other')); await page.getByRole('button', { name: '文档异常：1 项' }).click(); await expect(popup).toContainText('other file save failed');
 });
 
-test('narrow toolbar overflows, exposes accessible commands and restores trigger focus', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 600 }); await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeVisible();
+test('HTML toolbar exposes Insert directly and returns to the editor after insertion', async ({ page }) => {
+  await page.evaluate(() => window.workspaceTest.set('html', { mode: 'source' }));
+  await page.setViewportSize({ width: 800, height: 560 });
+  await expect(page.locator('.rw-toolbar').getByRole('button', { name: '插入' })).toBeInViewport({ ratio: 1 });
   const overflow = await page.evaluate(() => ({ height: document.querySelector('.rw-toolbar')!.getBoundingClientRect().height, scroll: document.querySelector('.rw-toolbar')!.scrollWidth, width: document.querySelector('.rw-toolbar')!.clientWidth }));
   expect(overflow.height).toBe(40); expect(overflow.scroll).toBeLessThanOrEqual(overflow.width);
-  await clickTool(page, '标题级别'); await page.getByRole('button', { name: '2 级标题', exact: true }).click();
-  await expect(page.getByRole('button', { name: '更多工具', exact: true })).toBeFocused(); expect(await page.evaluate(() => window.workspaceTest.buffers.get('md').state.doc.toString())).toMatch(/^## /);
+  await clickTool(page, '包裹 HTML 标签');
+  await page.getByRole('textbox', { name: '标签名' }).fill('section');
+  await page.locator('.rw-popover').getByRole('button', { name: '插入', exact: true }).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+  expect(await page.evaluate(() => window.workspaceTest.buffers.get('html').state.doc.toString())).toContain('<section></section>');
 });
 
 test('read failure keeps an explicit recoverable empty body without creating a buffer', async ({ page }) => {
@@ -283,8 +443,8 @@ test('leave dialog returns real choices, traps focus, Escape cancels and restore
 });
 
 test('conflict choices are explicit and unknown save outcomes never offer discard', async ({ page }) => {
-  for (const [label, result] of [['重新加载', 'reload'], ['覆盖磁盘文件', 'overwrite'], ['取消', 'cancel']]) {
-    await page.evaluate(() => window.workspaceTest.conflict()); await page.getByRole('dialog', { name: '磁盘文件已变化' }).getByRole('button', { name: label, exact: true }).click();
+  for (const [label, result] of [['重新加载', 'reload'], ['覆盖文件', 'overwrite'], ['取消', 'cancel']]) {
+    await page.evaluate(() => window.workspaceTest.conflict()); await page.getByRole('dialog', { name: '文件已在 QuickFile 外部更改' }).getByRole('button', { name: label, exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.workspaceTest.decision)).toBe(result);
   }
   await page.evaluate(() => window.workspaceTest.leave('unknown')); const unresolved = page.getByRole('dialog', { name: '保存结果尚未确定' }); await expect(unresolved.getByRole('button')).toHaveCount(1); await expect(unresolved).not.toContainText('放弃');
@@ -293,7 +453,8 @@ test('conflict choices are explicit and unknown save outcomes never offer discar
 
 test('disposing the workspace cancels search and keeps dirty buffers and their baselines', async ({ page }) => {
   await page.evaluate(() => window.workspaceTest.workspace.editor.execute({ type: 'insert', text: 'KEEP DRAFT' }));
-  await clickTool(page, '源文替换'); await page.getByRole('searchbox', { name: '查找源文' }).fill('KEEP');
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('replace'));
+  await page.getByRole('searchbox', { name: '源文查找' }).fill('KEEP');
   const preserved = await page.evaluate(() => {
     const h = window.workspaceTest, before = h.buffers.get('md').state.doc.toString(), base = h.buffers.get('md').baseVersion;
     const disposed = h.workspace.dispose();

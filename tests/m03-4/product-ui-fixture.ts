@@ -41,7 +41,7 @@ const buffers = new BufferStore(); buffers.open({ documentId: 'd0', kind: 'markd
 const diagnostics = new DiagnosticStore();
 let activity = 0, pendingFormat: { request: FormatRequest; resolve(value: FormatReply): void; reject(cause: Error): void } | undefined;
 const workspace = new ReadingWorkspace(shell.rendererRoot, { buffers, settings, diagnostics,
-  formatter: { format: request => new Promise<FormatReply>((resolve, reject) => { pendingFormat = { request, resolve, reject }; }) }, actions: { save() {}, reload() {}, findPreview() {} }, onView() {}, onSourceActivity() { activity++; },
+  formatter: { format: request => new Promise<FormatReply>((resolve, reject) => { pendingFormat = { request, resolve, reject }; }) }, actions: { reload() {}, findPreview() {} }, onView() {}, onSourceActivity() { activity++; },
 });
 shell.setReaderFeedback({ notice: message => workspace.showFeedback(message), diagnostic: error => diagnostics.add({ documentId: 'd0', category: 'read', code: error.code, message: error.messageKey, severity: 'error' }), closeLayer: () => workspace.closeTopLayer() });
 workspace.setDocument(entries[0]);

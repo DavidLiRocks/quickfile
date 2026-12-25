@@ -27,6 +27,81 @@ test('the system architecture flowchart renders its bidirectional IPC edge throu
   expect(labels).toContain('主窗口capability白名单IPC');
 });
 
+test('flowchart and graph diagrams render passive br line breaks while rejecting active br variants', async ({ page }) => {
+  await open(page);
+  const samples = [
+    { language: 'mermaid', source: 'flowchart TD\n    A[Salary Certificate<br/>工资证明]\n\n    A --> B[信用卡申请]\n    A --> C[个人贷款]\n\n    style A fill:#dbeafe,stroke:#2563eb,color:#172554', expected: ['SalaryCertificate', '工资证明', '信用卡申请'] },
+    { language: 'mermaid', source: 'graph LR\n    A[First<br>Second] -->|Edge<br  />Break| B[Done]', expected: ['First', 'Second', 'Edge', 'Break', 'Done'] },
+    { language: 'mermaid', source: '%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 40}}}%%\nflowchart LR\n    A[延迟 < 200ms] --> B[Please click here]\n    B --> C[a<b]', expected: ['延迟<200ms', 'Pleaseclickhere', 'a<b'] },
+    { language: 'mermaid', source: 'flowchart TD\n    A["Save; click here"] --> B\n    B@{ shape: rect, label: "icon: none" }', expected: ['Save;clickhere', 'icon:none'] },
+    { language: 'mermaid', source: 'stateDiagram-v2\n    [*] --> Idle\n    Idle: Waiting<BR/>Ready', expected: ['Waiting', 'Ready'] },
+    { language: 'mermaid', source: 'timeline\n    2024 : Launch<br/>GA', expected: ['Launch', 'GA'] },
+    { language: 'mermaid', source: 'classDiagram\n    class Reader\n    Reader : open()<br/>close()', expected: ['open()close()'] },
+    { language: 'mermaid', source: '\n---\ntitle: Bounds\n---\nflowchart TD\nA["a<b and c>d"] --> B["p99<max && avg>min"]', expected: ['Bounds', 'a<bandc>d', 'p99<max&&avg>min'] },
+    { language: 'mermaid', source: 'sequenceDiagram\nA->>B: a<b\nNote over B: p99<max', expected: ['a<b', 'p99<max'] },
+    { language: 'mermaid', source: 'stateDiagram-v2\nA: a<b', expected: ['a<b'], nodes: 1 },
+    { language: 'mermaid', source: 'pie title Sales<br/>Report\n"a<b" : 100', expected: ['SalesReport', 'a<b'] },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values.map(({ language, source }) => ({ language, source }))), samples);
+  for (const [index, sample] of samples.entries()) {
+    await reveal(page, index);
+    const block = page.locator('.qf-diagram').nth(index);
+    await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+    const clean = await svg(page, index);
+    expect(clean).not.toMatch(/<(?:script|foreignObject|image|animate)\b/i);
+    const { text, nodes } = await page.evaluate(raw => {
+      const doc = new DOMParser().parseFromString(raw, 'image/svg+xml');
+      const text = [...doc.querySelectorAll('text')].map(n => n.textContent).join(' ').replace(/\s/g, '');
+      return { text, nodes: doc.querySelectorAll('g.node').length };
+    }, clean);
+    if (sample.nodes !== undefined) expect(nodes).toBe(sample.nodes);
+    expect(text).not.toMatch(/<br/i);
+    for (const part of sample.expected) expect(text).toContain(part);
+  }
+  const spacing = [
+    { language: 'mermaid', source: '%%{init: {"flowchart": {"rankSpacing": 8, "nodeSpacing": 8}}}%%\nflowchart TD\n    A-->B\n    B-->C' },
+    { language: 'mermaid', source: '%%{init: {"flowchart": {"rankSpacing": 200, "nodeSpacing": 200}}}%%\nflowchart TD\n    A-->B\n    B-->C' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), spacing);
+  await reveal(page, 0); await reveal(page, 1);
+  await expect(page.locator('.qf-diagram').nth(0)).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(page.locator('.qf-diagram').nth(1)).toHaveAttribute('data-diagram-state', 'ready');
+  const boxHeight = (raw: string) => Number((/viewBox="[^"]*\s([\d.]+)"/.exec(raw)?.[1]) ?? 0);
+  expect(boxHeight(await svg(page, 1))).toBeGreaterThan(boxHeight(await svg(page, 0)) + 150);
+  const bad = [
+    { language: 'mermaid', source: 'flowchart TD\nA[x<br onload="evil()">y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA[x<b>bold</b>y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA[x</br>y]' },
+    { language: 'mermaid', source: 'flowchart TD\nA@{ label: "Cost {USD}", icon: "example" }' },
+    { language: 'mermaid', source: 'flowchart TD\nA@{ "icon": "example" }' },
+  ];
+  await page.evaluate(values => window.diagramFixture.direct(values), bad);
+  for (let i = 0; i < bad.length; i++) {
+    await reveal(page, i);
+    await expect(page.locator('.qf-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
+    await expect(page.locator('.qf-diagram').nth(i)).toContainText(/disallowed|不允许/i);
+  }
+});
+
+test('Mermaid applies state spacing independently and respects ER direction statements', async ({ page }) => {
+  await open(page);
+  const state = 'stateDiagram-v2\nA-->B\nA-->C\nB-->D\nC-->D';
+  const er = 'erDiagram\nA ||--o{ B : has';
+  const size = async (config: object, body: string) => {
+    await page.evaluate(values => window.diagramFixture.direct(values), definitions(`%%{init: ${JSON.stringify(config)}}%%\n${body}`));
+    await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'ready');
+    const [, , width, height] = /viewBox="([^"]+)"/.exec(await svg(page, 0))![1].split(/\s+/).map(Number);
+    return { width, height };
+  };
+  const compact = await size({ state: { rankSpacing: 8, nodeSpacing: 8 } }, state);
+  expect((await size({ state: { rankSpacing: 200, nodeSpacing: 8 } }, state)).height).toBeGreaterThan(compact.height + 150);
+  expect((await size({ state: { rankSpacing: 8, nodeSpacing: 200 } }, state)).width).toBeGreaterThan(compact.width + 150);
+  const horizontal = { er: { layoutDirection: 'LR' } };
+  const vertical = await size({ er: { layoutDirection: 'TB' } }, er);
+  expect((await size(horizontal, er)).width).toBeGreaterThan(vertical.width);
+  expect(await size(horizontal, er.replace('erDiagram', 'erDiagram\ndirection TB'))).toEqual(vertical);
+});
+
 test('all 24 locked semantic samples render through product slots and Blob images offline', async ({ page }, info) => {
   const external: string[] = [];
   page.on('request', request => { if (/^https?:/.test(request.url()) && !request.url().startsWith('http://127.0.0.1:1433/')) external.push(request.url()); });
@@ -101,13 +176,14 @@ test('real engines reject links, callbacks, resource loads and security configur
     { language: 'mermaid', source: 'flowchart LR\n A@{ img: "https://evil.invalid/image", label: "Image" }' },
     { language: 'mermaid', source: '%%{init: {"securityLevel":"loose"}}%%\nflowchart LR\n A-->B' },
     { language: 'mermaid', source: '---\nconfig:\n securityLevel: loose\n---\nflowchart LR\n A-->B' },
+    { language: 'mermaid', source: '%%{init: {}}%%---\nconfig:\n  fontFamily: monospace\n---\nflowchart LR\n A-->B' },
     { language: 'dot', source: 'digraph {a [image="https://evil.invalid/dot"]}' },
     { language: 'flow', source: 'a=>operation: Go:>https://evil.invalid/go' },
   ];
   await page.evaluate(values => window.diagramFixture.direct(values), bad);
   for (let i = 0; i < bad.length; i++) {
     await reveal(page, i); await expect(page.locator('.qf-diagram').nth(i)).toHaveAttribute('data-diagram-state', 'error');
-    await expect(page.locator('.qf-diagram').nth(i)).toContainText('不允许');
+    await expect(page.locator('.qf-diagram').nth(i)).toContainText(/不允许|不受支持|disallowed|unsupported/i);
   }
   expect(external).toEqual([]); await expect(page.locator('.qf-diagram-surface svg,.qf-diagram a')).toHaveCount(0);
 });
@@ -135,8 +211,8 @@ test('accessible viewer fits, zooms 10–400%, scrolls, shows source and returns
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
   await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0, { width: 1600, height: 1200 }));
   const block = page.locator('.qf-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
-  const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog', { name: /放大查看/ }); await expect(dialog).toBeVisible();
+  const expand = block.getByRole('button', { name: /放大图表/ }); await expand.focus(); await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /放大图表/ }); await expect(dialog).toBeVisible();
   const range = dialog.getByRole('slider', { name: '图表缩放百分比' }); await expect(range).toHaveAttribute('min', '10'); await expect(range).toHaveAttribute('max', '400');
   await range.fill('200'); await range.dispatchEvent('input');
   expect(await dialog.locator('.qf-diagram-modal-viewport').evaluate(n => n.scrollWidth > n.clientWidth && n.scrollHeight > n.clientHeight)).toBe(true);
@@ -144,9 +220,9 @@ test('accessible viewer fits, zooms 10–400%, scrolls, shows source and returns
   await dialog.getByRole('button', { name: /适合窗口/ }).click();
   await expect(dialog.getByRole('button', { name: /适合窗口/ })).toHaveAttribute('aria-pressed', 'true');
   expect((await modalGeometry(page)).fits).toBe(true);
-  await dialog.getByRole('button', { name: /查看源码/ }).click(); await expect(dialog.locator('pre')).toContainText('A-->B');
-  await dialog.getByRole('button', { name: /返回图表/ }).click();
-  await dialog.locator('.qf-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(dialog.getByRole('button', { name: /缩小图表/ })).toBeFocused();
+  await dialog.getByRole('button', { name: /查看定义/ }).click(); await expect(dialog.locator('pre')).toContainText('A-->B');
+  await dialog.getByRole('button', { name: /查看图表/ }).click();
+  await dialog.locator('.qf-diagram-modal-viewport').focus(); await page.keyboard.press('Tab'); await expect(dialog.getByRole('button', { name: /缩小/ })).toBeFocused();
   await page.keyboard.press('Shift+Tab'); await expect(dialog.locator('.qf-diagram-modal-viewport')).toBeFocused();
   const top = await page.locator('.direct-scroll').evaluate(n => n.scrollTop); await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0); await expect(expand).toBeFocused();
@@ -278,16 +354,20 @@ test('ten mixed Chinese/emoji diagrams stay readable at narrow width, support ke
     await expect(block).toHaveAttribute('data-diagram-state', 'ready'); await expect(block).toHaveAttribute('data-theme', 'dark');
     expect(await svg(page, i)).toMatch(/中文|文档/);
     const geometry = await block.locator('.qf-diagram-surface').evaluate(surface => ({ width: surface.clientWidth, image: surface.querySelector('img')!.getBoundingClientRect().width, background: getComputedStyle(surface).backgroundColor }));
-    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1); expect(geometry.background).toBe('rgb(255, 255, 255)');
-    await block.getByRole('button', { name: /查看源码/ }).focus(); await page.keyboard.press('Space');
-    await expect(block.locator('pre')).toBeVisible(); await block.getByRole('button', { name: /返回图表/ }).focus(); await page.keyboard.press('Enter');
+    expect(geometry.image).toBeLessThanOrEqual(geometry.width + 1);
+    expect(geometry.background).toBe(await block.evaluate(node => getComputedStyle(node).backgroundColor));
+    const toggle = block.locator('[data-diagram-action=source]');
+    await toggle.focus(); await page.keyboard.press('Space');
+    await expect(block.locator('pre')).toBeVisible(); await toggle.focus(); await page.keyboard.press('Enter');
     await expect(block).toHaveAttribute('data-diagram-state', 'ready');
   }
   expect(await page.evaluate(() => window.diagramFixture.headings().map(h => h.label))).toEqual(['Reader']);
   const block = page.locator('.qf-diagram').last();
+  const darkSurface = await block.locator('.qf-diagram-surface').evaluate(node => getComputedStyle(node).backgroundColor);
   await info.attach('narrow-dark-chinese', { body: await block.screenshot(), contentType: 'image/png' });
   await page.emulateMedia({ colorScheme: 'light' }); await expect(block).toHaveAttribute('data-theme', 'light');
   await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  await expect(block.locator('.qf-diagram-surface')).not.toHaveCSS('background-color', darkSurface);
 });
 
 test('duplicates reuse clean SVG by theme and release every Blob on disposal', async ({ page }) => {

@@ -1,9 +1,69 @@
-:root[data-theme=light]{color-scheme:light;--surface:#fff;--sidebar:#f0f2ed;--text:#27312e;--muted:#6d7770;--line:#dce1d8;--accent:#2e6853;--active:#e1ece3;--hover:#e8ece5;--reader-fg:#24292f;--reader-bg:#fff;--reader-text:#24292f;--reader-control:#fff;color:var(--text);background:#f8f9f6}
-:root[data-theme=dark]{color-scheme:dark;--surface:#202722;--sidebar:#19211c;--text:#dce5dc;--muted:#aab9ad;--line:#354238;--accent:#8bc5a5;--active:#30473a;--hover:#2b382f;--reader-fg:#d8dee7;--reader-bg:#171b21;--reader-text:#d8dee7;--reader-control:#202722;color:var(--text);background:var(--surface)}
-:root[data-theme=light] .open-primary{color:#fff}:root[data-theme=dark] .open-primary{color:#102c1c}
-:root[data-theme=light] .document-error{background:#fff4de;border-color:#dfc78c;color:#684710}:root[data-theme=dark] .document-error{background:#3f321d;border-color:#5d4a2c;color:#ead6b2}
-/* Only application chrome and known Markdown DOM; HTML author frames and PDF pages are untouched. */
-:root[data-theme=light] .qf-md-preview-content a[data-qf-resource]{color:#1769aa}:root[data-theme=dark] .qf-md-preview-content a[data-qf-resource]{color:#8bbaff}
-:root[data-theme] .qf-pdf-controls{color-scheme:inherit}
+/* Shared by the application and Quick Look. Standalone renderers may request
+   a different theme; otherwise inherit the host's tokens and any overrides. */
+:root {
+  /* Match the curvature of 32px rows, 28px controls and 26px tools. */
+  --button-radius: 10px;
+  --button-radius-medium: 9px;
+  --button-radius-small: 8px;
+  --surface-light: #fff;
+  --surface-dark: #252527;
+  --reader-fg-light: #24292f;
+  --reader-fg-dark: #d8dee7;
+  --muted-dark: #adadb2;
+  --accent-dark: #78baff;
+}
+:root,
+:root[data-theme=dark] [data-theme=light],
+:root:not([data-theme=dark]) [data-theme=dark] {
+  --surface: var(--surface-light);
+  --sidebar: #f8f8f8;
+  --text: #39393b;
+  --muted: #707074;
+  --line: #d7d7d9;
+  --active: #e6e6e9;
+  --hover: #eeeef0;
+  --accent: #176ac4;
+  --heading-marker: #eb770d;
+  --reader-fg: var(--reader-fg-light);
+  --reader-bg: var(--surface);
+  --reader-control: var(--surface);
+  --reader-text: var(--reader-fg);
+  --pdf-backdrop: #ececef;
+  --warning-bg: #fff4de;
+  --warning-line: #dfc78c;
+  --warning-text: #684710;
+}
+[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark],
+:root:not([data-theme=dark]) [data-theme=dark] {
+  color-scheme: dark;
+  --surface: var(--surface-dark);
+  --sidebar: #1b1b1d;
+  --text: #e8e8ea;
+  --muted: var(--muted-dark);
+  --line: #464649;
+  --active: #3d3d41;
+  --hover: #333336;
+  --accent: var(--accent-dark);
+  --heading-marker: #ffb45c;
+  --reader-fg: var(--reader-fg-dark);
+  --pdf-backdrop: #1e1e21;
+  --warning-bg: #3f321d;
+  --warning-line: #5d4a2c;
+  --warning-text: #ead6b2;
+}
 
-:root[data-theme=dark] .open-primary:hover{background:#a7d6bd;color:#102c1c}
+/* Keep labels and file-type colors independent of the control's state. */
+button:is([aria-pressed=true], [aria-selected=true], [aria-expanded=true], [aria-current=true]) > .qf-icon {
+  color: var(--accent);
+}
+
+/* Measure the outer curve from the item's edge, including the panel stroke. */
+:where(.rw-popover, .document-menu, .share-menu, .floating-outline-panel, .qf-preview-find) {
+  --button-radius: var(--button-radius-medium);
+  --popover-padding: 5px;
+  --popover-border: 1px;
+  padding: var(--popover-padding);
+  border: var(--popover-border) solid var(--line);
+  border-radius: calc(var(--button-radius) + var(--popover-padding) + var(--popover-border));
+}

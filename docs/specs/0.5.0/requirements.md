@@ -1,45 +1,43 @@
-# QuickFile 0.5.0 行为要求
+# QuickFile 0.5.0 behavior
 
-## 1. 入口与选区
+## Title bar and opt-in
 
-- 当前文件的顶栏提供 **Share with** 按钮。点击打开目标菜单，从此入口分享整个当前文件。
-- 在文件内容区域选中可复制的文本后，在选区附近显示 **Share with** 浮层入口。点击后打开同一套目标菜单和发送框，同时带入当前文件和所选文本。清除选区、切换文件或按 Escape 时关闭选区浮层。
-- 打开菜单时记住来源文件和选区。焦点移入菜单或发送框后，仍使用打开时的选区，即使正文里的高亮消失。后续切换到另一文件也不会改变已经打开的发送框中的来源。
-- 选择目标后，发送框显示目标、文件名及本次选中的文本，并提供消息输入框。顶栏入口只带文件和用户输入，选区入口额外带入选中的原文，保留换行和代码缩进。交接给目标时，选区和用户消息各自可辨认。
-- 分享以磁盘上的已保存内容为准。若当前编辑有未保存修改，发送框提示 Message 附件和 Agent 读取的文件均来自磁盘，用户可返回保存后重新发起。选区入口仍显示实际选中的文本，方便用户核对待分享内容。
+**F050-01.** Settings → Share with has one switch, **Enable Share with (Beta)**. It starts off on a new installation. Preserve an existing explicit choice on upgrade. Show the control after confirmed opt-in and remove it immediately on opt-out.
 
-## 2. 目标分组与安装检查
+The title bar contains a split control. The main button uses the last messaging app if it is still discovered, otherwise the first discovered app. The arrow opens the menu. Both paths check the current installation. Ignore obsolete stored targets. Disable sharing when no current file has a valid registration.
 
-| 分组 | 0.5.0 计划接入的目标 |
+Selecting text in the editor, Markdown, code, plain text, PDF or HTML must leave the normal selection, copy and keyboard behavior intact. No floating button, hint, extra Tab stop or selection-dependent command appears. Sharing never reads the selection. Text the user types or pastes into a supported message field remains under their control.
+
+## Messaging app discovery
+
+**F050-02.** The only group is Messaging apps. The target list is Feishu, WeChat, DingTalk, Microsoft Teams and Slack. Hide absent clients and explain known restrictions for installed clients.
+
+Check installed apps every time the menu opens. Show progress on the first check. On later openings, show the last list or confirmed empty state immediately while checking in the background. Keep focus on the same app if it is still listed. If a check fails, keep the previous entry for that app and offer a retry. A cached choice still requires a fresh check before handoff.
+
+Installation, file handoff, editable message support and confirmed delivery require separate evidence. See the [platform matrix](../../0.5/implementation/04-platform-adapters.md). No command-line tools or AI clients participate in discovery.
+
+## Saved-file handoff
+
+**F050-03.** Share the entire current file as saved on disk. Preserve the filename, extension and bytes. Warn about unsaved changes before handoff. Menu inspection and settings guidance transfer no content. A compose dialog keeps the original file identity even if the active document changes.
+
+| Client or capability | User action and result |
 | --- | --- |
-| Message | 飞书（Feishu）、微信、钉钉、Microsoft Teams、Slack |
-| Agents | Claude Code、Codex、WorkBuddy、Pi 等本版已适配的本地 Agent |
+| WeChat on macOS | Choose WeChat to open its file sharing extension directly. For a saved file, the ready item shows only the app name. If the extension is off, offer System Settings, manual directions and a recheck. Refresh on return and require another explicit choice to share. Leave the clipboard unchanged. |
+| Feishu on macOS | Open Feishu search and show a draggable file card. Allow a copy on the local clipboard when the clipboard has stayed unchanged during launch. Dragging remains available if copying fails. |
+| Microsoft Teams on macOS | Open Teams and show a draggable file card. Keep the system clipboard unchanged. |
+| Verified compose-capable route | Show the filename, saved-file notice and empty message field. On confirmation hand off the attachment and only the user's typed message. Preserve Unicode, indentation and line breaks. Keep this route disabled for unverified clients, including DingTalk and Slack. |
 
-- 每次从任一入口打开菜单时，重新检查 **Message** 和 **Agents** 各目标的本机安装状态。消息应用检查已安装的本地客户端，Agent 检查已适配的桌面客户端或本地 CLI。检查期间显示检查状态，当次结果决定菜单内容。
-- 隐藏未安装目标及无目标的分组。两个分组均无目标时，提示当前没有已安装的分享目标。安装或卸载后，下次打开菜单即反映变化，无需重启 QuickFile。
-- 已安装目标的具体操作还取决于客户端版本、当前登录或运行状态，以及可用的接入方式。已知不可用的操作显示原因。
+The three macOS file-only routes skip QuickFile's compose dialog. A cancelled drag can be retried and the card can be dismissed. Preserve newer clipboard content during cleanup. The receiving app owns recipient selection, review, final send and cancellation. Opening the app, displaying a card or handing off a file does not establish delivery.
 
-## 3. Message
+## Cancellation and recovery
 
-- 用户选定消息应用并确认交接后，QuickFile 调起该本地客户端的发送组件或接口，带入当前文件作为附件，并带入用户输入的消息。有选区时，将所选文本一并填入消息正文。接收方应能取得文件本身。
-- 用户可在发送流程中核对附件和正文、选择收件人并确认发送。通过客户端发送界面交接时，用户可继续修改消息或取消。只有收到明确发送回执时，QuickFile 才显示已发送。
+- Escape, a document switch or opt-out during file preflight cancels the pending action. Cancelling an unconfirmed compose dialog sends nothing.
+- Recheck file access, registration, installation identity, capability and opt-in before dispatch. Explain failures and keep editable text for retry after a confirmed rejection.
+- Prevent duplicate submission. If the outcome is unknown, query the original operation. Only show **Sent** after an explicit send receipt.
+- The sharing feature cannot start background jobs, open AI conversations, import results, modify the source or create history entries.
 
-## 4. Agents
+## Document history
 
-- QuickFile 设置新增 **Share with** 分组，其中的「立即执行」复选框默认勾选。偏好适用于从文件顶栏和选区浮层发起的 Agent 分享，修改后即时生效并保存，重启后恢复用户上次的选择。
-- Agent 发送框根据当前设置显示确认动作。两种模式均在用户确认后向本地 Agent 传入原文件的绝对路径，并分别附上用户消息和来自选区入口的文本。Agent 可以在其已有权限范围内把修改保存至同一个路径。
+**F050-05.** Archive the previous verified disk bytes before replacing text through ordinary save or explicit save after restore. Keep path-based history across atomic replacements and restarts. Failed archiving leaves the original intact. Preview, cancellation, repeated confirmation and unchanged saves create no new versions.
 
-| 「立即执行」设置 | 确认后的动作 |
-| --- | --- |
-| 已勾选（默认） | 点击「立即执行」，将内容作为一次任务交给目标 Agent 在后台执行。QuickFile 保持前台、当前窗口和文件视图。收到接收确认后显示已提交。 |
-| 未勾选 | 点击「打开对话草稿」，打开目标 Agent 的可编辑对话草稿。目标支持按项目打开且能确定文件所属项目时，优先进入该项目的对话。其余情况打开普通对话。由用户在目标界面检查、修改和发送。 |
-
-- 已勾选「立即执行」时，若已知目标只支持对话交接，发送框说明该目标暂不支持后台执行，并提供「打开对话草稿」。用户确认该动作后再打开目标界面，设置里的偏好继续应用于支持后台执行的目标。
-
-- Agent 在原路径保存后，QuickFile 通过现有文件监视刷新没有未保存修改的活动文档，包括常见的同路径原子保存。若 QuickFile 中已有未保存修改，按现有规则保留草稿并提示磁盘文件已更新。若用户已切到其他文件，切回时核对磁盘版本。 [文件监视与重载](../0.3/product.md#42-自动更新与草稿保护)
-
-## 5. 取消与失败
-
-- 取消菜单或发送框即结束本次分享。打开入口、选目标和编辑消息都属于草稿操作，只有确认交接或立即执行时才向目标传递内容。
-- 确认时文件已不可读、目标已卸载、目标需要登录或接口拒绝接收时，提示具体原因，并保留当前发送框中的消息和选区，以便用户处理后重试。
-- 提交处理中防止重复确认。接收结果不明确时提示状态待确认，保留当前内容，避免自动再次派发。已打开目标、目标已接收任务和任务执行完成是不同状态，界面按可确认的状态反馈。
+Show the current version first, then saved versions newest first, breaking ties by descending version number. Protect unsaved edits, support Undo and require explicit save to commit a historical text version. Record distinct PDF snapshots on open and accepted external updates. PDF history is read-only. A failed preview keeps the last successful view. Access always requires the current file registration.

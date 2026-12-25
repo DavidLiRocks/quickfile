@@ -71,8 +71,8 @@ test('product reading geometry follows MD/text/code/PDF spacing without changing
     return { font: style.fontSize, line: style.lineHeight, maxWidth: style.maxWidth, width: box.width, center: Math.abs((box.left + box.right) / 2 - (frame.left + preview.clientWidth / 2)), padding: getComputedStyle(preview).paddingLeft,
       paragraph: getComputedStyle(p).marginBottom, scroll: node.querySelector('pre')!.scrollWidth > node.querySelector('pre')!.clientWidth, appOverflow: document.documentElement.scrollWidth > innerWidth };
   });
-  expect(markdown.font).toBe('16px'); expect(parseFloat(markdown.line)).toBeCloseTo(27.2, 1); expect(markdown.maxWidth).toBe('800px'); expect(markdown.width).toBeLessThanOrEqual(800); expect(markdown.center).toBeLessThanOrEqual(1);
-  expect(parseFloat(markdown.padding)).toBeGreaterThanOrEqual(24); expect(parseFloat(markdown.padding)).toBeLessThanOrEqual(40); expect(parseFloat(markdown.paragraph)).toBeCloseTo(14.4, 1); expect(markdown.scroll).toBe(true); expect(markdown.appOverflow).toBe(false);
+  expect(markdown.font).toBe('16px'); expect(parseFloat(markdown.line)).toBeCloseTo(26.4, 1); expect(markdown.maxWidth).toBe('760px'); expect(markdown.width).toBeLessThanOrEqual(760); expect(markdown.center).toBeLessThanOrEqual(1);
+  expect(parseFloat(markdown.padding)).toBeGreaterThanOrEqual(24); expect(parseFloat(markdown.padding)).toBeLessThanOrEqual(40); expect(parseFloat(markdown.paragraph)).toBeCloseTo(12, 1); expect(markdown.scroll).toBe(true); expect(markdown.appOverflow).toBe(false);
   await page.setViewportSize({ width: 420, height: 800 }); expect(await page.locator('.qf-md-preview').evaluate(node => getComputedStyle(node).paddingLeft)).toBe('16px');
   for (const kind of ['text', 'code'] as const) {
     await page.setViewportSize({ width: 1180, height: 800 }); await page.evaluate(kind => window.searchFixture.open(kind, 'long '.repeat(600), kind === 'code' ? 'javascript' : null), kind);

@@ -5,13 +5,15 @@ test.use({ hasTouch: true });
 const errors = new WeakMap<Page, Error[]>();
 test.beforeEach(async ({ page }) => { const list: Error[] = []; errors.set(page, list); page.on('pageerror', error => list.push(error)); });
 test.afterEach(async ({ page }) => { expect(errors.get(page)).toEqual([]); });
-const destination = (page: Page) => page.getByRole('treeitem', { name: 'Destination', exact: true });
+const destination = (page: Page) => page.locator('.floating-outline-list').getByRole('button', { name: 'Destination', exact: true });
 async function start(page: Page) {
   await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(async () => {
     const text = '# Root\n\n' + 'A reading paragraph.\n\n'.repeat(80) + '## Destination\n\nTarget body.\n\n### Detail\n\nEnd.\n';
     window.productTest.update('md', text); await window.productTest.open(['md']);
   });
+  await page.locator('.floating-outline-rail').hover();
+  await page.locator('.floating-outline-pin').click();
   await expect(destination(page)).toBeVisible(); await expect(page.locator('.qf-md-preview')).toContainText('Target body.');
 }
 
@@ -45,20 +47,20 @@ test('a stable outline button uses the newest label and target after an update w
   });
   await page.mouse.up();
   expect(await page.evaluate(() => window.productTest.counts().navigations)).toEqual([expected]);
-  const updated = page.getByRole('treeitem', { name: 'Updated destination', exact: true });
+  const updated = page.getByRole('button', { name: 'Updated destination', exact: true });
   expect(await updated.evaluate((node, original) => node === original, original)).toBe(true);
 });
 
-test('outline fold taps survive refreshes and keyboard Enter activates a heading only once', async ({ page }) => {
-  await start(page); const fold = page.getByRole('button', { name: '折叠 Root', exact: true });
-  await fold.evaluate(node => node.addEventListener('pointerdown', () => {
+test('outline pin taps survive refreshes and keyboard Enter activates a heading only once', async ({ page }) => {
+  await start(page); const pin = page.locator('.floating-outline-pin');
+  await pin.evaluate(node => node.addEventListener('pointerdown', () => {
     queueMicrotask(() => { const app = window.productTest.app(); app.shell.render(app.getSnapshot()); });
   }, { once: true }));
-  await fold.tap(); await expect(destination(page)).toHaveCount(0);
-  await expect(page.getByRole('treeitem', { name: 'Root', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await pin.tap(); await expect(destination(page)).toHaveCount(0);
+  await expect(page.locator('.floating-outline-rail')).toBeVisible();
   expect(await page.evaluate(() => window.productTest.counts().navigations)).toEqual([]);
-  await page.getByRole('treeitem', { name: 'Root', exact: true }).focus();
-  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  await page.locator('.floating-outline-rail').press('Enter');
+  await page.keyboard.press('ArrowDown');
   await expect(destination(page)).toBeFocused(); await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.productTest.counts().navigations.length)).toBe(1);
 });
@@ -70,7 +72,7 @@ test('an outline button from a previous document cannot navigate the new documen
   expect(await page.evaluate(() => window.productTest.counts().navigations)).toEqual([]);
   const old = await destination(page).elementHandle();
   await page.evaluate(() => window.productTest.open(['other']));
-  await expect(page.getByRole('treeitem', { name: 'Other', exact: true })).toBeVisible();
+  await expect(page.locator('.floating-outline-list').getByRole('button', { name: 'Other', exact: true })).toBeVisible();
   await old!.evaluate(node => (node as HTMLButtonElement).click());
   expect(await page.evaluate(() => window.productTest.counts().navigations)).toEqual([]);
 });

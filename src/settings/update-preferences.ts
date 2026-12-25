@@ -2,16 +2,20 @@ import type { FlushResult } from './service';
 import { validateContract } from '../contracts/v03';
 import { ReaderFailure } from '../domain/errors';
 
+export type UpdateConnectionMode = 'system' | 'direct';
+
 export interface UpdatePreferencesV1 {
   readonly schemaVersion: 1;
   readonly revision: number;
   readonly autoUpdate: boolean;
+  readonly connectionMode: UpdateConnectionMode;
 }
 
 export interface WriteUpdatePreferencesRequest {
   readonly expectedRevision: number;
   readonly operationId: string;
   readonly autoUpdate: boolean;
+  readonly connectionMode: UpdateConnectionMode;
 }
 
 export interface UpdatePreferencesPort {
@@ -28,15 +32,19 @@ function revision(value: unknown): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isConnectionMode(value: unknown): value is UpdateConnectionMode {
+  return value === 'system' || value === 'direct';
+}
+
 export function isUpdatePreferences(value: unknown): value is UpdatePreferencesV1 {
-  return exactRecord(value, ['schemaVersion', 'revision', 'autoUpdate'])
-    && value.schemaVersion === 1 && revision(value.revision) && typeof value.autoUpdate === 'boolean';
+  return exactRecord(value, ['schemaVersion', 'revision', 'autoUpdate', 'connectionMode'])
+    && value.schemaVersion === 1 && revision(value.revision) && typeof value.autoUpdate === 'boolean' && isConnectionMode(value.connectionMode);
 }
 
 export function isWriteUpdatePreferencesRequest(value: unknown): value is WriteUpdatePreferencesRequest {
-  return exactRecord(value, ['operationId', 'expectedRevision', 'autoUpdate'])
+  return exactRecord(value, ['operationId', 'expectedRevision', 'autoUpdate', 'connectionMode'])
     && typeof value.operationId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value.operationId)
-    && revision(value.expectedRevision) && typeof value.autoUpdate === 'boolean';
+    && revision(value.expectedRevision) && typeof value.autoUpdate === 'boolean' && isConnectionMode(value.connectionMode);
 }
 
 export function nativeUpdatePreferencesPort(invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>): UpdatePreferencesPort {
@@ -59,6 +67,9 @@ export function nativeUpdatePreferencesPort(invoke: (command: string, args?: Rec
   };
 }
 
+type Intent =
+  | { field: 'autoUpdate'; value: boolean }
+  | { field: 'connectionMode'; value: UpdateConnectionMode };
 type Status = 'idle' | 'loading' | 'ready' | 'saving' | 'read-failed' | 'write-failed';
 interface State {
   readonly confirmed?: UpdatePreferencesV1;
@@ -69,7 +80,7 @@ interface State {
 /** Window-owned persistence. Closing the dialog does not cancel a user's write. */
 export class UpdatePreferences {
   private state: State = { status: 'idle' };
-  private intent?: boolean;
+  private intent?: Intent;
   private running?: Promise<void>;
   private readonly listeners = new Set<() => void>();
 
@@ -86,11 +97,23 @@ export class UpdatePreferences {
   }
 
   setAutoUpdate(value: boolean): Promise<void> {
+    return this.set('autoUpdate', value);
+  }
+
+  setConnectionMode(value: UpdateConnectionMode): Promise<void> {
+    return this.set('connectionMode', value);
+  }
+
+  private set<K extends Intent['field']>(field: K, value: UpdatePreferencesV1[K]): Promise<void> {
     const confirmed = this.state.confirmed;
-    if (this.running || !confirmed || value === confirmed.autoUpdate) return this.running ?? Promise.resolve();
-    if (this.intent !== undefined) return this.reconcile();
-    this.intent = value;
-    return this.run('saving', () => this.write(confirmed, value));
+    if (this.running || !confirmed) return this.running ?? Promise.resolve();
+    if (this.intent !== undefined) {
+      this.intent = { field, value } as Intent;
+      return this.reconcile();
+    }
+    if (value === confirmed[field]) return Promise.resolve();
+    const intent = this.intent = { field, value } as Intent;
+    return this.run('saving', () => this.write(confirmed, intent));
   }
 
   async retry(): Promise<FlushResult> {
@@ -126,18 +149,26 @@ export class UpdatePreferences {
     try {
       const value = await this.port.read();
       if (!isUpdatePreferences(value)) throw new TypeError('IPC_PAYLOAD_INVALID');
-      if (value.autoUpdate === this.intent) this.intent = undefined;
+      if (this.intent && value[this.intent.field] === this.intent.value) this.intent = undefined;
       this.state = { confirmed: Object.freeze({ ...value }), status: this.intent === undefined ? 'ready' : 'write-failed' };
     } catch (cause) {
       this.state = { status: 'read-failed', errorCode: cause instanceof ReaderFailure ? cause.error.code : undefined };
     }
   }
 
-  private async write(current: UpdatePreferencesV1, autoUpdate: boolean): Promise<void> {
+  private async write(current: UpdatePreferencesV1, intent: Intent): Promise<void> {
+    const autoUpdate = intent.field === 'autoUpdate' ? intent.value : current.autoUpdate;
+    const connectionMode = intent.field === 'connectionMode' ? intent.value : current.connectionMode;
     try {
-      const result = await this.port.write({ operationId: crypto.randomUUID(), expectedRevision: current.revision, autoUpdate });
-      // The switch only sends changes. Same-value writes are native no-ops.
-      if (!isUpdatePreferences(result) || result.revision !== current.revision + 1 || result.autoUpdate !== autoUpdate) {
+      const result = await this.port.write({
+        operationId: crypto.randomUUID(),
+        expectedRevision: current.revision,
+        autoUpdate,
+        connectionMode,
+      });
+      // The controls only send changes. Same-value writes are native no-ops.
+      if (!isUpdatePreferences(result) || result.revision !== current.revision + 1
+        || result.autoUpdate !== autoUpdate || result.connectionMode !== connectionMode) {
         throw new TypeError('IPC_PAYLOAD_INVALID');
       }
       this.intent = undefined;

@@ -1,5 +1,5 @@
-//! Folder rules use per-file Launch Services overrides. The login agent is the
-//! sole writer of the per-file journal and never changes a shared type or scheme.
+//! Folder rules use per-file Launch Services overrides. The agent lock protects
+//! the per-file journal even when the installed app has to run a single scan.
 use super::*;
 use notify::{event::ModifyKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use sha2::{Digest, Sha256};
@@ -21,6 +21,9 @@ const DIRECTORY: &str = "html-folder-rules";
 const RULES: &str = "rules.json";
 const STATUS: &str = "status.json";
 const REGISTRATION: &str = "launcher-registration.json";
+const AGENT_LOCK: &str = "agent.lock";
+const STARTUP_GRACE: Duration = Duration::from_secs(4);
+static STARTING: AtomicBool = AtomicBool::new(false);
 const OPEN_WITH: &std::ffi::CStr = c"com.apple.LaunchServices.OpenWith";
 // Finder copies the Open With attribute when duplicating a file. Keep the
 // original choice beside it so a new inode can inherit the rollback too.
@@ -41,6 +44,10 @@ struct Rules {
 impl Rules {
     fn includes(&self, path: &Path) -> bool {
         self.enabled && self.folders.iter().any(|folder| path.starts_with(folder))
+    }
+
+    fn needs_agent(&self, root: &Path) -> bool {
+        (self.enabled && !self.folders.is_empty()) || root.join("journal").exists()
     }
 }
 
@@ -112,7 +119,42 @@ fn service_state() -> &'static str {
     })
 }
 
-fn request_agent(directory: &Path) {
+// SMAppService.enabled only means launchd may start the job. On Darwin,
+// F_GETLK observes the agent's exclusive flock without ever taking a lock
+// that could prevent the agent itself from starting.
+fn agent_running(directory: &Path) -> io::Result<bool> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
+        .open(directory.join(AGENT_LOCK))
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let mut lock = libc::flock {
+        l_start: 0,
+        l_len: 0,
+        l_pid: 0,
+        l_type: libc::F_RDLCK,
+        l_whence: libc::SEEK_SET as _,
+    };
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(lock.l_type != libc::F_UNLCK)
+}
+
+fn registration_is_current(directory: &Path, executable: &str) -> bool {
+    read::<Option<String>>(&directory.join(REGISTRATION))
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some(executable)
+        && !matches!(agent_running(directory), Ok(false))
+}
+
+fn register_agent(directory: &Path) {
     autoreleasepool(|_| {
         let Ok(launcher) = std::env::current_exe()
             .and_then(|path| fs::read(path.with_file_name("QuickFileHtmlLauncher")))
@@ -127,11 +169,11 @@ fn request_agent(directory: &Path) {
             return;
         }
         if state == 1 {
-            if read::<Option<String>>(&stamp).ok().flatten().as_ref() == Some(&executable) {
+            if registration_is_current(directory, &executable) {
                 return;
             }
-            // The signed launcher normally stays byte-identical across updates.
-            // Refresh registration if the launcher itself is replaced.
+            // A replacement bundle can leave launchd with a stale signing
+            // requirement even when our cached launcher digest matches.
             let mut error: *mut AnyObject = ptr::null_mut();
             let removed: bool =
                 unsafe { msg_send![&*service, unregisterAndReturnError: &mut error] };
@@ -154,6 +196,50 @@ fn request_agent(directory: &Path) {
     });
 }
 
+fn request_agent(app: &tauri::AppHandle, directory: PathBuf, install: Identity) -> Result<()> {
+    // Only launch, rule edits and explicit retries request registration.
+    // Settings polling must never unregister a job or start another scan.
+    if STARTING.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    app.run_on_main_thread(move || start_agent(directory, install))
+        .map_err(|_| {
+            STARTING.store(false, Ordering::Release);
+            "HTML_RULES_UNAVAILABLE"
+        })
+}
+
+fn start_agent(directory: PathBuf, install: Identity) {
+    register_agent(&directory);
+    if service_state() != "enabled" || !matches!(agent_running(&directory), Ok(false)) {
+        STARTING.store(false, Ordering::Release);
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(STARTUP_GRACE);
+        let lock = try_agent_lock(&directory);
+        STARTING.store(false, Ordering::Release);
+        let result = match lock {
+            Ok(Some(lock)) => {
+                scan_in_app(directory, install, lock, || service_state() == "enabled")
+            }
+            Ok(None) => return, // The background agent won the race.
+            Err(error) => Err(error),
+        };
+        if let Err(error) = result {
+            eprintln!("QuickFile HTML folder scan: {error}");
+        }
+    });
+}
+
+fn watcher_state(directory: &Path, state: &'static str, starting: bool) -> &'static str {
+    if state == "enabled" && !starting && !matches!(agent_running(directory), Ok(true)) {
+        "unavailable"
+    } else {
+        state
+    }
+}
+
 fn log_service_error(error: *mut AnyObject) {
     if let Some(error) = unsafe { error.as_ref() } {
         let description: Retained<NSString> = unsafe { msg_send![error, localizedDescription] };
@@ -171,8 +257,10 @@ pub(crate) fn resume_at_launch(app: &tauri::AppHandle) {
             || (directory.join("journal").exists()
                 && (status.scanning || status.revision != rules.revision))
     });
-    if ((rules.enabled && !rules.folders.is_empty()) || pending) && installed(app).is_some() {
-        request_agent(&directory);
+    if (rules.enabled && !rules.folders.is_empty()) || pending {
+        if let Some(install) = installed(app) {
+            let _ = request_agent(app, directory, install);
+        }
     }
 }
 
@@ -184,14 +272,14 @@ fn snapshot(app: &tauri::AppHandle) -> Result<HtmlFolderRules> {
     Ok(HtmlFolderRules {
         enabled: rules.enabled,
         service: if writable {
-            service_state()
+            watcher_state(&root, service_state(), STARTING.load(Ordering::Acquire))
         } else {
             "unavailable"
         },
         processing: if rules.revision == status.revision {
             status.scanning
         } else {
-            !rules.folders.is_empty() || root.join("journal").exists()
+            rules.needs_agent(&root)
         },
         confirmed: if rules.revision == status.revision {
             status.confirmed
@@ -209,7 +297,7 @@ fn change(
     app: &tauri::AppHandle,
     update: impl FnOnce(&mut Rules) -> bool,
 ) -> Result<HtmlFolderRules> {
-    autoreleasepool(|_| installed(app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
+    let install = autoreleasepool(|_| installed(app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
     let root = root(app)?;
     let _edit = RULE_EDIT.lock().map_err(|_| "HTML_RULES_UNAVAILABLE")?;
     let path = root.join(RULES);
@@ -222,9 +310,8 @@ fn change(
         rules.revision = id();
         write(&path, &rules).map_err(|_| "HTML_RULES_UNAVAILABLE")?;
     }
-    if (rules.enabled && !rules.folders.is_empty()) || root.join("journal").exists() {
-        app.run_on_main_thread(move || request_agent(&root))
-            .map_err(|_| "HTML_RULES_UNAVAILABLE")?;
+    if rules.needs_agent(&root) {
+        request_agent(app, root, install)?;
     }
     snapshot(app)
 }
@@ -234,8 +321,20 @@ pub async fn read_html_folder_rules(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || snapshot(&app))
+        .await
+        .map_err(|_| "HTML_RULES_UNAVAILABLE")?
+}
+
+#[tauri::command]
+pub async fn retry_html_folder_agent(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<HtmlFolderRules> {
+    settings_only(&window)?;
+    // Retry the saved rules without submitting a potentially stale UI choice.
+    tauri::async_runtime::spawn_blocking(move || change(&app, |_| false))
         .await
         .map_err(|_| "HTML_RULES_UNAVAILABLE")?
 }
@@ -246,7 +345,7 @@ pub async fn set_html_folder_mode(
     app: tauri::AppHandle,
     enabled: bool,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         change(&app, |rules| {
             let changed = rules.enabled != enabled;
@@ -263,7 +362,7 @@ pub async fn add_html_folder(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     autoreleasepool(|_| installed(&app)).ok_or("INSTALLED_RELEASE_REQUIRED")?;
     let Some(folder) = rfd::AsyncFileDialog::new()
         .set_parent(&window)
@@ -296,7 +395,7 @@ pub async fn remove_html_folder(
     app: tauri::AppHandle,
     folder: PathBuf,
 ) -> Result<HtmlFolderRules> {
-    main_only(&window)?;
+    settings_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         change(&app, |rules| {
             let count = rules.folders.len();
@@ -310,7 +409,7 @@ pub async fn remove_html_folder(
 
 #[tauri::command]
 pub fn open_html_background_settings(window: tauri::WebviewWindow) -> Result<()> {
-    main_only(&window)?;
+    settings_only(&window)?;
     window
         .run_on_main_thread(|| unsafe {
             let _: () = msg_send![class!(SMAppService), openSystemSettingsLoginItems];
@@ -622,6 +721,17 @@ struct Agent {
 }
 
 impl Agent {
+    fn new(root: PathBuf, install: Identity) -> Self {
+        Self {
+            journal: root.join("journal"),
+            root,
+            install,
+            rules: Rules::default(),
+            failed: BTreeSet::new(),
+            confirmed: BTreeSet::new(),
+        }
+    }
+
     fn covers(&self, path: &Path) -> bool {
         self.rules.includes(path) && !path.starts_with(&self.root) && !is_inside_package(path)
     }
@@ -873,6 +983,60 @@ impl Agent {
         Ok(())
     }
 
+    fn refresh(
+        &mut self,
+        rules: Rules,
+        mut pending: usize,
+        watches: Option<(&mut RecommendedWatcher, &mut BTreeSet<PathBuf>)>,
+    ) -> io::Result<usize> {
+        fs::create_dir_all(&self.journal)?;
+        if self.rules.revision != rules.revision {
+            self.failed.clear();
+        }
+        let restore_folders = if rules.enabled {
+            self.rules
+                .folders
+                .iter()
+                .filter(|folder| !rules.includes(folder))
+                .cloned()
+                .collect()
+        } else {
+            rules.folders.clone()
+        };
+        self.rules = rules;
+        self.confirmed
+            .retain(|path| self.rules.includes(path) && !is_inside_package(path));
+        let next: BTreeSet<_> = self
+            .rules
+            .folders
+            .iter()
+            .filter(|path| self.covers(path))
+            .cloned()
+            .collect();
+        if let Some((watcher, watched)) = watches {
+            for path in watched.difference(&next) {
+                let _ = watcher.unwatch(path);
+            }
+            watched.retain(|path| next.contains(path));
+            for path in next.difference(watched).cloned().collect::<Vec<_>>() {
+                if watcher.watch(&path, RecursiveMode::Recursive).is_ok() {
+                    self.failed.remove(&path);
+                    watched.insert(path);
+                } else {
+                    self.failed.insert(path);
+                }
+            }
+        }
+        self.report(true, pending)?;
+        pending = self.restore_outside_rules();
+        // A copy can arrive just before the mode switch, before its
+        // filesystem event ever reached the journal.
+        self.scan(restore_folders, true, pending, true)?;
+        self.scan(next, true, pending, false)?;
+        self.report(false, pending)?;
+        Ok(pending)
+    }
+
     fn run(mut self) -> io::Result<()> {
         let (sender, events) = mpsc::sync_channel::<notify::Result<Event>>(256);
         let overflow = Arc::new(AtomicBool::new(false));
@@ -913,49 +1077,8 @@ impl Agent {
         loop {
             let rules: Rules = read(&self.root.join(RULES))?;
             let changed = rules.revision != self.rules.revision;
-            if changed {
-                self.failed.clear();
-            }
             if refresh || changed || overflow.swap(false, Ordering::AcqRel) {
-                let restore_folders = if rules.enabled {
-                    self.rules
-                        .folders
-                        .iter()
-                        .filter(|folder| !rules.includes(folder))
-                        .cloned()
-                        .collect()
-                } else {
-                    rules.folders.clone()
-                };
-                self.rules = rules;
-                self.confirmed
-                    .retain(|path| self.rules.includes(path) && !is_inside_package(path));
-                let next: BTreeSet<_> = self
-                    .rules
-                    .folders
-                    .iter()
-                    .filter(|path| self.covers(path))
-                    .cloned()
-                    .collect();
-                for path in watched.difference(&next) {
-                    let _ = watcher.unwatch(path);
-                }
-                watched.retain(|path| next.contains(path));
-                for path in next.difference(&watched).cloned().collect::<Vec<_>>() {
-                    if watcher.watch(&path, RecursiveMode::Recursive).is_ok() {
-                        self.failed.remove(&path);
-                        watched.insert(path);
-                    } else {
-                        self.failed.insert(path);
-                    }
-                }
-                self.report(true, pending)?;
-                pending = self.restore_outside_rules();
-                // A copy can arrive just before the mode switch, before its
-                // filesystem event ever reached the journal.
-                self.scan(restore_folders, true, pending, true)?;
-                self.scan(next, true, pending, false)?;
-                self.report(false, pending)?;
+                pending = self.refresh(rules, pending, Some((&mut watcher, &mut watched)))?;
             } else if let Some(Ok(event)) = event.take() {
                 self.scan(event.paths, false, pending, false)?;
                 self.report(false, pending)?;
@@ -983,6 +1106,68 @@ impl Agent {
     }
 }
 
+struct AgentLock(File);
+
+impl Drop for AgentLock {
+    fn drop(&mut self) {
+        // A concurrent fork can keep the open file description alive until exec.
+        // Release the flock now so the next journal writer can take over.
+        if let Err(error) = self.0.unlock() {
+            eprintln!("QuickFile HTML folder agent unlock: {error}");
+        }
+    }
+}
+
+fn open_agent_lock(root: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW_ANY)
+        .open(root.join(AGENT_LOCK))
+}
+
+fn lock_agent(root: &Path) -> io::Result<AgentLock> {
+    let lock = open_agent_lock(root)?;
+    lock.lock()?;
+    Ok(AgentLock(lock))
+}
+
+fn try_agent_lock(root: &Path) -> io::Result<Option<AgentLock>> {
+    let lock = open_agent_lock(root)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(AgentLock(lock))),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
+fn scan_in_app(
+    root: PathBuf,
+    install: Identity,
+    lock: AgentLock,
+    approved: impl Fn() -> bool,
+) -> io::Result<()> {
+    let mut agent = Agent::new(root, install);
+    let mut pending = 0;
+    // Recheck consent after the startup delay and before applying edited rules.
+    while approved() && agent.root.join(RULES).is_file() {
+        let rules = read(&agent.root.join(RULES))?;
+        pending = agent.refresh(rules, pending, None)?;
+        // scan() stops early on an edit. Pick up the new rules even if the
+        // request to start another agent was coalesced during this pass.
+        let _edit = RULE_EDIT
+            .lock()
+            .map_err(|_| io::Error::other("rule edit failed"))?;
+        if read::<Rules>(&agent.root.join(RULES))?.revision == agent.rules.revision {
+            drop(lock);
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn run_agent() {
     let Some((root, install)) = autoreleasepool(|_| {
         let manager: Object = unsafe { msg_send![class!(NSFileManager), defaultManager] };
@@ -1001,33 +1186,14 @@ pub(crate) fn run_agent() {
     if !root.join(RULES).is_file() {
         return;
     }
-    let journal = root.join("journal");
-    let initialized = (|| -> io::Result<File> {
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW_ANY)
-            .open(root.join("agent.lock"))?;
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        fs::create_dir_all(&journal)?;
-        Ok(lock)
-    })();
-    let Ok(lock) = initialized else { return };
     std::thread::spawn(move || {
-        let _lock = lock;
-        let agent = Agent {
-            root,
-            journal,
-            install,
-            rules: Rules::default(),
-            failed: BTreeSet::new(),
-            confirmed: BTreeSet::new(),
+        let run = || -> io::Result<()> {
+            // If launchd starts late, wait for the in-app scan to finish,
+            // then take over watching. Only one writer ever owns the journal.
+            let _lock = lock_agent(&root)?;
+            Agent::new(root, install).run()
         };
-        if let Err(error) = agent.run() {
+        if let Err(error) = run() {
             eprintln!("QuickFile HTML folder agent: {error}");
             std::process::exit(1);
         }
@@ -1067,6 +1233,103 @@ mod tests {
             )
         };
         assert_eq!(result, 0);
+    }
+
+    #[test]
+    fn enabled_registration_with_a_matching_stamp_still_needs_a_live_agent() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        write(&root.join(REGISTRATION), &"unchanged").unwrap();
+        assert!(!registration_is_current(&root, "unchanged"));
+        assert_eq!(watcher_state(&root, "enabled", true), "enabled");
+        assert_eq!(watcher_state(&root, "enabled", false), "unavailable");
+        assert_eq!(
+            watcher_state(&root, "requiresApproval", true),
+            "requiresApproval"
+        );
+
+        let lock = lock_agent(&root).unwrap();
+        let inherited = lock.0.try_clone().unwrap();
+        assert!(registration_is_current(&root, "unchanged"));
+        assert!(!registration_is_current(&root, "replacement"));
+        assert_eq!(watcher_state(&root, "enabled", false), "enabled");
+        // A late launchd start wins the race with the in-app scan.
+        assert!(try_agent_lock(&root).unwrap().is_none());
+        drop(lock);
+        assert!(!registration_is_current(&root, "unchanged"));
+        assert_eq!(watcher_state(&root, "enabled", false), "unavailable");
+        assert!(try_agent_lock(&root).unwrap().is_some());
+        drop(inherited);
+    }
+
+    #[test]
+    fn in_app_scan_rechecks_approval_replaces_stale_progress_and_restores_owned_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap().join("rules");
+        let folder = root.with_file_name("reports");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join("example.HTM");
+        fs::write(&path, "HTML fixture").unwrap();
+        let file = LocalHtml::open(&path).unwrap();
+        let applied = attribute(IDENTIFIER);
+        let original = attribute("com.apple.Safari");
+        put(&file, &applied);
+        file.mark(&ManagedOpenWith {
+            original: Some(original.clone()),
+            applied: Some(applied.clone()),
+        })
+        .unwrap();
+        let mut rules = Rules {
+            revision: id(),
+            enabled: true,
+            folders: vec![folder],
+        };
+        write(&root.join(RULES), &rules).unwrap();
+        let status = root.join(STATUS);
+        write(
+            &status,
+            &StatusReport {
+                revision: "old".into(),
+                confirmed: 13,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let scan = |approved| {
+            let lock = try_agent_lock(&root).unwrap().unwrap();
+            // Model a concurrently spawned process retaining the descriptor until exec.
+            let inherited = lock.0.try_clone().unwrap();
+            let install = Identity {
+                bundle_id: IDENTIFIER.into(),
+                path: String::new(),
+            };
+            scan_in_app(root.clone(), install, lock, || approved).unwrap();
+            assert!(!agent_running(&root).unwrap());
+            assert!(try_agent_lock(&root).unwrap().is_some());
+            drop(inherited);
+            read::<StatusReport>(&status).unwrap()
+        };
+        assert_eq!(scan(false).revision, "old");
+        assert!(!root.join("journal").exists());
+        let report = scan(true);
+        assert_eq!(report.revision, rules.revision);
+        assert!(!report.scanning);
+        assert_eq!((report.confirmed, report.failures), (1, 0));
+        assert_eq!(file.open_with().unwrap(), Some(applied));
+
+        rules.revision = id();
+        rules.enabled = false;
+        write(&root.join(RULES), &rules).unwrap();
+        let report = scan(true);
+        assert_eq!(report.revision, rules.revision);
+        assert!(!report.scanning);
+        assert_eq!(
+            (report.confirmed, report.pending_restore, report.failures),
+            (0, 0, 0)
+        );
+        assert_eq!(file.open_with().unwrap(), Some(original));
+        assert!(file.managed_open_with().unwrap().is_none());
     }
 
     #[test]

@@ -1,19 +1,105 @@
 # QuickFile release status
 
+## QuickFile 0.4.4 stable release on 25 December 2026
+
+[QuickFile v0.4.4](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.4) runs on Apple Silicon with macOS 13 or later.
+The tag points to [`7d746a1`](https://github.com/DavidLiRocks/quickfile/commit/7d746a16eb7a6f76c84fc8ea16ae88fea6637554), the merge of [PR #227](https://github.com/DavidLiRocks/quickfile/pull/227),
+and includes [interactive HTML printing](https://github.com/DavidLiRocks/quickfile/pull/225).
+See the [release notes](specs/0.4.4/release-notes.md), [installation guide](installation.md)
+and [release task #226](https://github.com/DavidLiRocks/quickfile/issues/226).
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the Developer ID–signed DMG. The stapled ticket, app and Quick Look signatures, and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg.sha256) is `614fe93f9b4496b6ba912816547652f26057d8d68033963c0e739cbebab49e28`. |
+| Stable channel | The public feed returned the [0.4.4 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/latest.json). All five public downloads matched the local distribution files byte for byte. The signed update archive verified against the same public key as 0.4.3 and the signature specifies 0.4.4. |
+| Package contents | All 33 application files matched between the read-only DMG and the signed update archive. The build verified 383 offline assets. The initial JavaScript bundle measured 202,507 bytes compressed against the 204,800-byte limit. |
+| Local checks | Type checking and lint passed. 1,319 Vitest, 193 Node and 377 Rust tests passed, with eight Rust tests ignored. Quick Look, document preview and all eight original-document browser scenarios passed. |
+| Browser checks | Chromium and WebKit passed 236 reader and sharing checks, 28 PDF checks and 56 HTML checks including print requests and MathML. Two optional external sample checks were skipped. |
+| CI | The [release PR](https://github.com/DavidLiRocks/quickfile/actions/runs/51701836049) passed on Linux, macOS and Windows. Its file tree matches the [release tag](https://github.com/DavidLiRocks/quickfile/actions/runs/51704254090). |
+
+During additional WebKit checks, one Markdown copy test timed out on Select All.
+The development server also logged intermittent ResizeObserver warnings.
+All ten isolated repeats and six runs against the built fixture passed.
+
+Package verification used an isolated copy. It did not replace an installed app,
+run a live upgrade, submit a print job or test system Quick Look dispatch or message delivery.
+
+## QuickFile 0.4.3 stable release on 21 December 2026
+
+[QuickFile v0.4.3](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.3) targets macOS 13 or later on
+Apple Silicon. The tag points to [`63ee608`](https://github.com/DavidLiRocks/quickfile/commit/63ee608f2baff8df3de7dffb523c354a91090229), the merge of
+[PR #200](https://github.com/DavidLiRocks/quickfile/pull/200). See the [release notes](specs/0.4.3/release-notes.md),
+[installation guide](installation.md) and [release task #198](https://github.com/DavidLiRocks/quickfile/issues/198).
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the Developer ID–signed DMG. The stapled ticket, app and Quick Look signatures, and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/QuickFile_0.4.3_aarch64.dmg.sha256) is `d8e734abfb3948d974da746a12d7c1f420f91100219d7d6d0720b6c970f2b9fa`. |
+| Stable channel | The public feed returned the [0.4.3 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.3/latest.json). GitHub reported matching sizes and SHA-256 digests for all five assets. The updater signature binds the archive to 0.4.3 and verifies with the same public key as 0.4.2. |
+| Package contents | All 33 app files matched between the read-only DMG and the signed update archive. The release build verified 383 offline assets. Initial JavaScript measured 203,752 bytes compressed against the 204,800-byte limit. |
+| Local checks | Type checking and lint passed. 1,308 Vitest, 193 Node and 397 Rust tests passed, with 14 Rust tests ignored. Quick Look, document previews and all eight original-document browser scenarios passed. |
+| Browser checks | Chromium and WebKit passed 110 reader and sharing checks on rerun, 18 sidebar reopen checks, 8 interactive HTML checks and 36 settings and update checks. |
+| CI | The [release PR](https://github.com/DavidLiRocks/quickfile/actions/runs/50797721167) passed on Linux, macOS and Windows after a macOS retry. Its tested file tree matches the release tag. See the [main](https://github.com/DavidLiRocks/quickfile/actions/runs/50801676085) and [tag](https://github.com/DavidLiRocks/quickfile/actions/runs/50803118430) runs for the merge commit. |
+
+All eight legacy `sidebar-visibility.spec.ts` cases failed at the same assertions
+on the release branch and its base `6d2f0c2`. They expect the previous outline
+panel, empty state or overlay. All 26 current floating-outline checks passed.
+
+Package verification used an isolated copy. It did not replace an installed app,
+exercise a live upgrade, or retest Finder, system Quick Look dispatch or message delivery.
+
+## QuickFile 0.4.2 stable release on 17 December 2026
+
+[QuickFile v0.4.2](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.2) targets macOS 13 or later on
+Apple Silicon. The tag points to [`47d0f92`](https://github.com/DavidLiRocks/quickfile/commit/47d0f928ce00f28d087d0833d33dd3ae62b5f381), the merge of
+[PR #173](https://github.com/DavidLiRocks/quickfile/pull/173). See the [release notes](specs/0.4.2/release-notes.md),
+[installation guide](installation.md) and [release task #171](https://github.com/DavidLiRocks/quickfile/issues/171).
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the Developer ID–signed DMG. The stapled ticket, application and Quick Look signatures, and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/QuickFile_0.4.2_aarch64.dmg.sha256) is `e3cb09b558ab56a12220cea8217c412f9b20b9aaf730d1acd2615a8c3f17c373`. |
+| Stable channel | The public stable feed returned the [0.4.2 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.2/latest.json). All five downloaded macOS assets matched the release files. The updater signature verified against the same public key as 0.4.1 and bound the archive to 0.4.2. |
+| Package contents | The read-only DMG and signed update archive matched across 33 application files. The release build verified 375 offline assets. The initial JavaScript bundle measured 203,631 bytes compressed against the 204,800-byte limit. |
+| Local tests | Type checking and lint passed. 1,249 Vitest, 190 Node and 372 Rust tests passed, with 14 Rust tests ignored. Across Chromium and WebKit, 84 reader and sharing tests, 8 sidebar tests and 34 update and exit checks passed. The release build passed Quick Look, document preview and all eight original-document browser scenarios. |
+| [Release tag CI](https://github.com/DavidLiRocks/quickfile/actions/runs/50040219442) | The [release PR checks](https://github.com/DavidLiRocks/quickfile/actions/runs/50038306093) passed on Linux, macOS and Windows. The tag and tested PR head have identical file trees. Follow the tag run for platform results on the merge commit. |
+
+The package checks used an isolated copy. They did not replace a user's app,
+exercise a live upgrade, or retest Finder, system Quick Look dispatch or message
+delivery. The Windows x64 installer on [v0.4.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.1)
+was added separately. The [Windows validation record](specs/windows/validation.md)
+covers an earlier candidate. Windows installer acceptance is separate from CI.
+
+## QuickFile 0.4.1 stable release on 14 December 2026
+
+[QuickFile v0.4.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.1)
+ships for macOS 13+ on Apple Silicon from commit [`a0559c4`](https://github.com/DavidLiRocks/quickfile/commit/a0559c450e736401c343c7b0a94b7dfd2e36cce3).
+It adds document history, file navigation and an opt-in [Share with (Beta)](specs/0.4.1/README.md).
+The feature starts off for new installations and upgrades. See the
+[release notes](specs/0.4.1/release-notes.md) for all changes.
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the signed DMG. The stapled ticket and Gatekeeper assessments passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/QuickFile_0.4.1_aarch64.dmg.sha256) is `c1e9bf6e81c9200e514fa61275e7c9cc63349f287af0af621ac2533d010a133f`. |
+| Stable channel | The [0.4.1 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.1/latest.json) returned 0.4.1 at release. The five macOS assets matched the distribution files. The version-bound updater signature verified, and all 33 app files matched between the DMG and the update archive. |
+| [Outline alignment #151](https://github.com/DavidLiRocks/quickfile/issues/151) | WebKit and Chromium showed a 0px difference in both title bar layouts at 800px and 1180px. |
+| [Release tag CI](https://github.com/DavidLiRocks/quickfile/actions/runs/49305267129) | The frontend, macOS and Windows jobs passed on the tagged commit. |
+| Local regression tests | All 74 targeted browser tests passed. The wider editor suite passed 250 of 288 tests. All 38 failures also reproduced on the earlier branch at `93362af` and involve UI labels, reading navigation or exit handling. |
+
+The installed-system acceptance runs below apply to 0.4.0 only.
+
 ## QuickFile 0.4.0 status on 9 December 2026
 
 | Source or build | Status |
 | --- | --- |
-| Stable download | [v0.4.0](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0) is the latest stable release for macOS 13+ on Apple Silicon. Apple notarized the Developer ID signed DMG. The release includes the DMG checksum and signed updater assets. |
-| Stable update channel | The public [latest.json](https://github.com/DavidLiRocks/quickfile/releases/latest/download/latest.json) resolves to 0.4.0. The downloaded archive, version-bound updater signature and DMG match the verified release candidate at `5622f5e`. [Release task #17](https://github.com/DavidLiRocks/quickfile/issues/17) |
+| Download | [v0.4.0](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0) shipped for macOS 13+ on Apple Silicon. Apple notarized the Developer ID signed DMG. The release includes the DMG checksum and signed updater assets. |
+| Update channel at release | The [0.4.0 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.0/latest.json), archive, version-bound updater signature and DMG matched the verified release candidate at `5622f5e`. [Release task #17](https://github.com/DavidLiRocks/quickfile/issues/17) |
 | Same-package acceptance | The notarized candidate passed 0.3.1 migration, Finder, both Markdown Quick Look cases, system Simplified Pinyin and 180 measured search runs on isolated macOS 15.8.2 guests. [Acceptance run](https://github.com/DavidLiRocks/quickfile/actions/runs/48214107012) |
 | Earlier releases | [v0.3.1](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.3.1) remains available for download. [0.4.0 Alpha](https://github.com/DavidLiRocks/quickfile/releases/tag/0.4.0-preview) and [Beta](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.0-beta) are prereleases. |
 
-The [0.4.0 specification](specs/0.4.0/README.md) describes the current behavior.
+The [0.4.0 specification](specs/0.4.0/README.md) describes that stable release.
 Build-specific results for the updater, Finder, Quick Look, search, and later
 fixes are recorded under [integration evidence](0.4/implementation/08-integration-evidence.md).
-The legacy preview preflight failure remains tracked in
-[#46](https://github.com/DavidLiRocks/quickfile/issues/46).
+The legacy preview preflight issue [#46](https://github.com/DavidLiRocks/quickfile/issues/46)
+closed on 10 December after [PR #72](https://github.com/DavidLiRocks/quickfile/pull/72).
 
 The following records apply to earlier 0.3.0 development builds.
 

@@ -26,7 +26,18 @@ flowchart LR
   created on demand.
 - A file watcher is active only for the current document. Saves use native atomic
   writes and version/conflict checks.
-- The reading list and session persist through the main application coordinator.
+- [Share with (Beta)](specs/0.5.0/requirements.md#title-bar-and-opt-in) uses
+  one window-level preference store. Confirmed opt-in mounts a title-bar
+  control. Opt-out removes it immediately. Selections stay in the reader.
+  The [native service](0.5/implementation/03-contracts-and-handoff.md)
+  checks the preference under the settings lock before dispatch. Verified
+  macOS routes hand a saved copy to WeChat, Feishu or Teams. The receiving
+  app owns recipient selection and sending. Sharing leaves the source file
+  and version history unchanged.
+- The native history service records PDF snapshots when the reader opens a
+  file or accepts an external change. Older snapshots are read-only. Returning
+  to the current version reads the original PDF again.
+- The main application coordinator persists the session, including both **Pinned** and **Recently opened**.
   A preview extension must not write that session file independently.
 - Quick Look is a separate read-only sandboxed process. File association setup
   belongs to native installation/initial application setup, not document scripts.

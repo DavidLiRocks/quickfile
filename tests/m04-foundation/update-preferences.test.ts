@@ -8,7 +8,7 @@ import { flushSettingsForExit } from '../../src/settings/exit';
 import { isUpdatePreferences, isWriteUpdatePreferencesRequest, nativeUpdatePreferencesPort, UpdatePreferences,
   type UpdatePreferencesV1, type WriteUpdatePreferencesRequest } from '../../src/settings/update-preferences';
 
-const initial = { schemaVersion: 1, revision: 0, autoUpdate: false } as const;
+const initial = { schemaVersion: 1, revision: 0, autoUpdate: false, connectionMode: 'system' } as const;
 const optedIn = { ...initial, revision: 1, autoUpdate: true };
 function failure(code: string) {
   return new ReaderFailure(readerError(code, 'update-preferences', { scope: 'session' }));
@@ -35,7 +35,7 @@ describe('0.4 settings contracts', () => {
       .mockResolvedValueOnce({ ...initial, autoUpdate: null })
       .mockRejectedValueOnce(failure('SETTINGS_REVISION').error);
     const port = nativeUpdatePreferencesPort(invoke);
-    const request = { operationId: crypto.randomUUID(), expectedRevision: 0, autoUpdate: true };
+    const request = { operationId: crypto.randomUUID(), expectedRevision: 0, autoUpdate: true, connectionMode: 'system' as const };
     await expect(port.read()).resolves.toEqual(initial);
     await expect(port.write(request)).resolves.toEqual(optedIn);
     await expect(port.write({ ...request, operationId: '' })).rejects.toThrow('IPC_PAYLOAD_INVALID');
@@ -134,11 +134,36 @@ describe('UpdatePreferences', () => {
     await store.refresh();
     await store.setAutoUpdate(true);
     const settings = { flush: vi.fn(async () => ({ status: 'saved' } as const)), retry: vi.fn() };
-    await expect(flushSettingsForExit(settings, async () => 'cancel', store)).resolves.toBe('cancel');
-    await expect(flushSettingsForExit(settings, async () => 'session', store)).resolves.toBe('continue');
+    await expect(flushSettingsForExit(settings, async () => 'cancel', [store])).resolves.toBe('cancel');
+    await expect(flushSettingsForExit(settings, async () => 'session', [store])).resolves.toBe('continue');
     expect(store.snapshot().status).toBe('write-failed');
-    await expect(flushSettingsForExit(settings, async () => 'retry', store)).resolves.toBe('continue');
+    await expect(flushSettingsForExit(settings, async () => 'retry', [store])).resolves.toBe('continue');
     expect(store.snapshot().confirmed).toEqual(optedIn);
     expect(settings.retry).not.toHaveBeenCalled();
+  });
+
+  it('persists connectionMode changes and preserves autoUpdate', async () => {
+    const port = {
+      read: vi.fn<() => Promise<UpdatePreferencesV1>>().mockResolvedValueOnce(optedIn),
+      write: vi.fn<(request: WriteUpdatePreferencesRequest) => Promise<UpdatePreferencesV1>>()
+        .mockResolvedValueOnce({ ...optedIn, revision: 2, connectionMode: 'direct' })
+        .mockResolvedValueOnce({ ...optedIn, revision: 3, autoUpdate: false, connectionMode: 'direct' }),
+    };
+    const store = new UpdatePreferences(port);
+    await store.refresh();
+    await store.setConnectionMode('system');
+    expect(port.write).not.toHaveBeenCalled();
+    await store.setConnectionMode('direct');
+    expect(store.snapshot()).toEqual({
+      status: 'ready',
+      confirmed: { ...optedIn, revision: 2, connectionMode: 'direct' },
+    });
+    await store.setAutoUpdate(false);
+    expect(store.snapshot().confirmed).toEqual({
+      schemaVersion: 1,
+      revision: 3,
+      autoUpdate: false,
+      connectionMode: 'direct',
+    });
   });
 });

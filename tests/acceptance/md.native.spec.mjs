@@ -89,9 +89,9 @@ describe('Independent product shell / Markdown acceptance subcases', () => {
     const file = fixture.files['MD-B'], original = await readFile(file);
     try {
       await writeFile(file, Buffer.concat([original, Buffer.from('\nReload acceptance sentinel\n')]));
-      await (await button('重新加载')).click(); await mdReady('Reload acceptance sentinel');
+      await browser.keys(['Meta', 'r']); await mdReady('Reload acceptance sentinel');
       assert.ok((await tops()).source >= 700);
-      await unlink(file); await (await button('重新加载')).click();
+      await unlink(file); await browser.keys(['Meta', 'r']);
       await browser.waitUntil(() => browser.$('.document-error').isDisplayed(), { timeout: 20000 });
       assert.match(await browser.$('.qf-md-source pre').getText(), /Reload acceptance sentinel/);
       await writeFile(file, original); await (await button('重试')).click(); await mdReady('Acceptance B');

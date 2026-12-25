@@ -7,18 +7,22 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   await page.evaluate(async () => {
     await window.shellTest.openMany();
     await window.shellTest.app().pin('sidebar-1');
+    window.shellTest.app().move({ documentId: 'sidebar-29', targetGroup: 'reading', beforeId: null });
     await window.shellTest.app().activate('sidebar-0');
   });
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files', exact: true });
   const status = page.locator('.list-search-status');
   const list = page.locator('.document-list');
   const active = () => page.evaluate(() => window.shellTest.snapshot().activeDocumentId);
   const searches = () => page.evaluate(() => window.shellTest.searches());
   const rows = () => list.locator('.doc-row').evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.documentId));
+  await expect(page.locator('.load-status')).toBeHidden();
   const initialOrder = await page.evaluate(() => window.shellTest.snapshot().order);
   await page.locator('.sidebar-toggle').click();
   await expect(search).toBeHidden();
   await page.keyboard.press('Meta+Shift+f');
+  await expect(search).toBeHidden();
+  await page.keyboard.press('Meta+k');
   await expect(search).toBeFocused();
   const anchor = await list.evaluate(node => { node.scrollTop = 140; return node.scrollTop; });
 
@@ -62,11 +66,14 @@ test('reading-list query handles IME, all virtual rows, ordering, focus, cancell
   await page.keyboard.press('ArrowDown');
   await expect(list.locator('.doc-activate').last()).toBeFocused();
   expect(await active()).toBe('sidebar-0');
+  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(initialOrder);
   await page.keyboard.press('Enter');
   await expect.poll(active).toBe('sidebar-29');
   const selected = list.getByRole('listitem').last();
   await expect(selected).toHaveAttribute('aria-setsize', '1');
 
+  await expect(page.locator('.load-status')).toBeHidden();
+  expect(await page.evaluate(() => window.shellTest.snapshot().order)).toEqual(initialOrder);
   const rect = await selected.boundingBox();
   await page.mouse.move(rect!.x + 20, rect!.y + 12);
   await page.mouse.down();
@@ -100,7 +107,8 @@ test('Cmd+O from the search field still opens files', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html');
   await page.waitForFunction(() => !!window.shellTest);
   const search = page.getByRole('searchbox');
-  await search.focus();
+  await page.keyboard.press('Meta+k');
+  await expect(search).toBeFocused();
   await page.evaluate(() => window.shellTest.picker(['pdf']));
   await page.keyboard.press('Meta+o');
   await expect.poll(() => page.evaluate(() => window.shellTest.counts().pickerCalls)).toBe(1);
@@ -114,6 +122,7 @@ test('rapid typing keeps the original lower viewport priority until the query is
   const list = page.locator('.document-list');
   const search = page.getByRole('searchbox');
   const searches = () => page.evaluate(() => window.shellTest.searches());
+  await expect(page.locator('.load-status')).toBeHidden();
   const order = await page.evaluate(() => window.shellTest.snapshot().order.readingIds);
 
   const scroll = await list.evaluate(node => { node.scrollTop = 720; return node.scrollTop; });

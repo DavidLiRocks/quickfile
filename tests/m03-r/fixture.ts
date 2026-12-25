@@ -24,7 +24,7 @@ const client = {
   async openExternalLink() {},
 };
 const workspace = new ReadingWorkspace(document.querySelector('#root')!, { buffers,
-  actions: { save() {}, reload: () => host.reload(++generation) },
+  actions: { reload: () => host.reload(++generation) },
   onView(view, id) {
     const previous = entries.get(id)!;
     current = { ...previous, viewState: view }; entries.set(id, current);

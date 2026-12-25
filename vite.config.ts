@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { rm } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import tauriConfig from './src-tauri/tauri.conf.json' with { type: 'json' };
 import {shellChunk} from './scripts/shell-chunk';
 import {minifyShell} from './scripts/minify-shell';
@@ -14,6 +14,9 @@ if (!framePolicy) throw new Error('QuickFile requires a frame-src policy.');
 export default defineConfig({
   clearScreen: false,
   define: { __QUICKFILE_ACCEPTANCE__: JSON.stringify(process.env.QUICKFILE_ACCEPTANCE_BUILD === '1') },
+  // Fixture servers share the repo root and can replace Vite's default deps
+  // directory while the running app still references its original worker URLs.
+  cacheDir: 'node_modules/.cache/quickfile-app-vite',
   // The lazy HTML worker otherwise triggers a second development pre-bundle
   // after the WebView has loaded CodeMirror's shared modules.
   optimizeDeps: { include: ['parse5'] },
@@ -33,7 +36,21 @@ export default defineConfig({
     },input: includePreflight
     ? { main:'index.html', preflight: 'scripts/preflight.html' }
     : { main:'index.html' } } },
-  plugins: [minifyShell(),{ name: 'exclude-preflight-fixtures-from-release', apply: 'build', async closeBundle() {
+  plugins: [minifyShell(), {
+    // Keep static SVG markup in the HTML entry, outside the startup JS bundle.
+    name: 'quickfile-icon-templates',
+    apply: 'build',
+    config: () => ({ define: { 'import.meta.env.QF_ICON_TEMPLATES': 'true' } }),
+    async transformIndexHtml() {
+      const dir = 'src/assets/icons';
+      const files = (await readdir(dir)).filter(file => file.endsWith('.svg')).sort();
+      return Promise.all(files.map(async file => ({
+        tag: 'template', attrs: { id: 'qf-icon-' + file.slice(0, -4) },
+        children: (await readFile(`${dir}/${file}`, 'utf8')).trim(),
+        injectTo: 'body' as const,
+      })));
+    },
+  },{ name: 'exclude-preflight-fixtures-from-release', apply: 'build', async closeBundle() {
     if (!includePreflight) await rm('dist/samples', { recursive: true, force: true });
   } }],
   worker: { format: 'es' },

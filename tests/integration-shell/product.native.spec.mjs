@@ -62,9 +62,9 @@ describe('M6 actual product WKWebView ('+phase+')',()=>{
    await browser.execute(()=>{const source=document.querySelector('.qf-md-source');source.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));source.scrollTop=1300;source.dispatchEvent(new Event('scroll'));});await disk(s=>s.documents.find(d=>d.id===fixture.ids.markdown)?.viewState.sourceLine>50);
    await activate(fixture.ids.pdf,'pdf');assert.equal(await browser.execute(()=>document.querySelector('[aria-label="PDF 页码"]').value),'7');
    await activate(fixture.ids.markdown,'md');assert.ok(await browser.execute(()=>document.querySelector('.qf-md-source').scrollTop>1100));
-   await unlink(fixture.md);await browser.$('.toolbar-end button').click();await browser.waitUntil(()=>browser.execute(()=>!document.querySelector('.document-error').hidden));
+   await unlink(fixture.md);await browser.keys(['Meta','r']);await browser.waitUntil(()=>browser.execute(()=>!document.querySelector('.document-error').hidden));
    assert.ok(await browser.execute(()=>document.querySelector('.qf-md-source pre').textContent.includes('Native M6')));assert.ok((await browser.$$('.outline-item')).length>0);
-   await writeFile(fixture.md,fixture.text+'\n\nReloaded M6');await browser.$('.toolbar-end button').click();await ready('md');
+   await writeFile(fixture.md,fixture.text+'\n\nReloaded M6');await browser.keys(['Meta','r']);await ready('md');
    assert.ok(await browser.execute(()=>document.querySelector('.qf-md-source pre').textContent.includes('Reloaded M6')));
    await activate(fixture.ids.html,'html');
    await browser.$('.outline-item*=HTML Section 20').click();

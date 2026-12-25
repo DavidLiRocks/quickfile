@@ -19,12 +19,13 @@ test('blank/brand/heading focus, ordinary buttons and true hover ownership', asy
     await page.keyboard.press('ArrowDown');
   }
   expect(await active(page)).toBe('d3');
-  const search = page.getByRole('searchbox', { name: 'Search reading list' });
+  const search = page.getByRole('searchbox', { name: 'Search files' });
   await search.focus(); await page.keyboard.press('ArrowUp');
   expect(await active(page)).toBe('d3'); await expect(search).toBeFocused();
   await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.opens())).toBe(0);
-  await page.locator('.toolbar-end button').nth(2).focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
-  expect(await active(page)).toBe('d3'); await expect(page.locator('.toolbar-end button').nth(2)).toBeFocused();
+  const toggle = page.locator('.sidebar-toggle');
+  await toggle.focus(); await page.locator('.sidebar').hover(); await page.keyboard.press('ArrowDown');
+  expect(await active(page)).toBe('d3'); await expect(toggle).toBeFocused();
   await page.locator('.document-list').click({ position: { x: 20, y: 500 } }); await expect(page.locator('.sidebar')).toBeFocused();
   await page.keyboard.press('ArrowDown'); expect(await active(page)).toBe('d3');
 });
@@ -130,7 +131,7 @@ test('tree defaults, visible ancestor, nested focus collapse and keyboard naviga
   await expect(page.getByRole('treeitem', { name: 'B', exact: true })).toHaveAttribute('aria-current', 'location');
   await page.getByRole('treeitem', { name: 'B', exact: true }).focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('treeitem', { name: 'C', exact: true })).toBeFocused();
-  await page.getByRole('button', { name: '折叠 B', exact: true }).click(); await expect(page.getByRole('treeitem', { name: 'B', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: /^Collapse .*B/ }).click(); await expect(page.getByRole('treeitem', { name: 'B', exact: true })).toBeFocused();
   await page.keyboard.press('Enter'); expect(await page.evaluate(() => window.m1.navigations().length)).toBe(1);
   await page.keyboard.press('Tab'); await expect(page.getByRole('treeitem', { name: 'B', exact: true })).not.toBeFocused();
 });
@@ -141,7 +142,7 @@ test('PDF group disables only its title navigation and retains enabled subtree s
     children: [{ id: 'pdf-child', label: 'Page 7', level: 2, target: { kind: 'pdf', page: 7, x: null, y: null }, children: [] }] }]));
   const group = page.getByRole('treeitem', { name: 'PDF Group', exact: true }), child = page.getByRole('treeitem', { name: 'Page 7', exact: true });
   await expect(group).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByRole('button', { name: 'PDF Group（无有效目标）', exact: true })).toBeDisabled();
+  await expect(group.getByRole('button', { name: /PDF Group.*cannot be navigated to$/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Page 7', exact: true })).toBeEnabled();
   const snapshot = await page.getByRole('tree').ariaSnapshot();
   expect(snapshot).not.toMatch(/treeitem "PDF Group"[^\n]*\[disabled\]/);
@@ -191,15 +192,13 @@ test('split minimum, Home/doubleclick and ratio cancellation preserve full polic
 test('actual product keeps EditorState, new mode order and minimum source width', async ({ page }, testInfo) => {
   await page.goto('/tests/product-editing/fixture.html'); await page.waitForFunction(() => !!window.productTest);
   await page.evaluate(() => window.productTest.open(['md'])); await expect(page.locator('.qf-md-preview')).toBeVisible();
-  await expect(page.locator('.outline-tree').getByRole('treeitem').first()).toBeVisible();
-  await expect(page.locator('.outline-tree')).not.toContainText('打开文档后查看大纲');
-  expect(await page.locator('.outline-tree').evaluate(node => [...node.childNodes].filter(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()).length)).toBe(0);
-  expect(await page.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(['预览视图', '源文视图', '双栏视图']);
-  await page.evaluate(() => { (window as any).m1EditorState = window.productTest.app().editing!.workspace.editor.view.state; });
-  await page.getByRole('button', { name: '双栏视图', exact: true }).click();
+  await expect(page.locator('.floating-outline-rail')).toBeVisible();
+  expect(await page.locator('.rw-modes button').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(['源文', '双栏', '预览']);
+  await page.getByRole('button', { name: '双栏', exact: true }).click();
   await expect(page.locator('.rw-source')).toBeVisible(); expect((await page.locator('.rw-source').boundingBox())!.width).toBe(260);
   await testInfo.attach('product-split.png', { body: await page.screenshot(), contentType: 'image/png' });
-  await page.getByRole('button', { name: '预览视图', exact: true }).click();
+  await page.evaluate(() => { (window as any).m1EditorState = window.productTest.app().editing!.workspace.editor.view.state; });
+  await page.getByRole('button', { name: '预览', exact: true }).click();
   expect(await page.evaluate(() => (window as any).m1EditorState === window.productTest.app().editing!.workspace.editor.view.state)).toBe(true);
 });
 

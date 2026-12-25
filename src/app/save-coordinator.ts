@@ -1,4 +1,4 @@
-import type { BufferStore, SaveSnapshot } from '../editor/buffers';
+import type { BufferStore, DiskBufferInput, SaveSnapshot } from '../editor/buffers';
 import type { DocumentBinding, SaveBeginRequest, SaveResult, TextNativeClient } from '../native/text-client';
 
 type SaveClient = Pick<TextNativeClient, 'beginSave' | 'writeSaveChunk' | 'commitSave' | 'abortSave' | 'querySave'>;
@@ -12,10 +12,15 @@ interface Attempt {
   readonly binding: DocumentBinding;
   readonly snapshot: SaveSnapshot;
   readonly operationId: string;
+  readonly replacement?: true;
   request?: SaveBeginRequest;
   token?: string;
   nativeStarted: boolean;
   terminal?: SaveOutcome;
+}
+export interface ReplacementSave {
+  readonly result: Promise<SaveOutcome>;
+  reconcile(cancel?: boolean): Promise<SaveOutcome>;
 }
 interface Job { task: Promise<SaveOutcome>; repeat: boolean; cancel: boolean; kind: 'save' | 'resolve'; cancelTask?: Promise<SaveOutcome> }
 
@@ -41,6 +46,25 @@ export class SaveCoordinator {
 
   isSaving(documentId: string): boolean { return this.jobs.has(documentId); }
   hasUncertainResult(documentId: string): boolean { return this.unresolved.has(documentId); }
+
+  saveReplacement(binding: DocumentBinding, input: DiskBufferInput): ReplacementSave {
+    const { documentId } = binding;
+    if (this.jobs.has(documentId) || this.unresolved.has(documentId) || documentId !== input.documentId) throw new Error('SAVE_BUSY');
+    const operationId = (this.options.operationId ?? (() => crypto.randomUUID()))();
+    const attempt: Attempt = { binding, operationId, snapshot: this.options.buffers.captureReplacementSave(input), nativeStarted: false, replacement: true };
+    const job: Job = { repeat: false, cancel: false, kind: 'save', task: Promise.resolve({ status: 'clean', documentId }) };
+    job.task = Promise.resolve().then(() => this.transact(attempt, job, null)).finally(() => {
+      if (this.jobs.get(documentId) === job) { this.jobs.delete(documentId); this.settled(documentId); }
+    });
+    this.jobs.set(documentId, job);
+    return {
+      result: job.task,
+      reconcile: async (cancel = false) => {
+        await job.task;
+        return attempt.terminal ?? this.resolve(attempt, cancel);
+      },
+    };
+  }
 
   save(documentId: string, overwriteConflictToken: string | null = null): Promise<SaveOutcome> {
     const existing = this.jobs.get(documentId);
@@ -99,11 +123,15 @@ export class SaveCoordinator {
     } catch {
       return this.prepareFailed(documentId, `prepare:${documentId}`);
     }
+    return this.transact(attempt, job, overwriteConflictToken);
+  }
+
+  private async transact(attempt: Attempt, job: Job, overwriteConflictToken: string | null): Promise<SaveOutcome> {
+    const { documentId } = attempt.binding;
     try {
       const hash = await (this.options.hash ?? sha256)(attempt.snapshot.bytes);
       if (job.cancel) {
-        buffers.releaseSave(attempt.snapshot);
-        return this.report({ status: 'aborted', documentId, saveOperationId: attempt.operationId });
+        return this.finish(attempt, { status: 'aborted', documentId, saveOperationId: attempt.operationId });
       }
       attempt.request = { ...attempt.binding, saveOperationId: attempt.operationId, bufferRevision: attempt.snapshot.revision,
         baseVersion: attempt.snapshot.baseVersion, byteLength: attempt.snapshot.bytes.length, sha256: hash, overwriteConflictToken };
@@ -128,8 +156,7 @@ export class SaveCoordinator {
         try { return this.finish(attempt, await this.request(() => this.options.client.querySave(attempt.binding, attempt.operationId))); }
         catch (queryCause) { return this.uncertain(attempt, new AggregateError([cause, queryCause], 'SAVE_QUERY_FAILED', { cause })); }
       }
-      buffers.releaseSave(attempt.snapshot);
-      return this.prepareFailed(documentId, attempt.operationId);
+      return this.finish(attempt, this.prepareFailure(documentId, attempt.operationId));
     }
   }
 
@@ -151,13 +178,14 @@ export class SaveCoordinator {
     else this.options.buffers.releaseSave(attempt.snapshot);
     attempt.terminal = result;
     if (this.unresolved.get(attempt.binding.documentId) === attempt) this.unresolved.delete(attempt.binding.documentId);
-    return this.report(result);
+    return !attempt.replacement || result.status === 'committed' ? this.report(result) : result;
   }
 
   private uncertain(attempt: Attempt, cause: unknown): SaveOutcome {
     if (attempt.terminal) return attempt.terminal;
     this.unresolved.set(attempt.binding.documentId, attempt);
-    return this.report({ status: 'uncertain', documentId: attempt.binding.documentId, saveOperationId: attempt.operationId, cause });
+    const outcome = { status: 'uncertain' as const, documentId: attempt.binding.documentId, saveOperationId: attempt.operationId, cause };
+    return attempt.replacement ? outcome : this.report(outcome);
   }
 
   private resolve(attempt: Attempt, cancel: boolean): Promise<SaveOutcome> {
@@ -211,8 +239,12 @@ export class SaveCoordinator {
   }
 
   private prepareFailed(documentId: string, operationId: string): SaveOutcome {
-    return this.report({ status: 'failed', documentId, saveOperationId: operationId,
-      error: { code: 'SAVE_PREPARE_FAILED', scope: 'document', messageKey: 'error.save_prepare_failed', retryable: true, operationId } });
+    return this.report(this.prepareFailure(documentId, operationId));
+  }
+
+  private prepareFailure(documentId: string, operationId: string): SaveResult {
+    return { status: 'failed', documentId, saveOperationId: operationId,
+      error: { code: 'SAVE_PREPARE_FAILED', scope: 'document', messageKey: 'error.save_prepare_failed', retryable: true, operationId } };
   }
 
   private settled(id: string): void {

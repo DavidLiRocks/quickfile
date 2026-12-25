@@ -546,7 +546,7 @@ fn verify_server(pipe: &NamedPipeClient, user: &Identity) -> io::Result<()> {
 }
 
 fn delivery_uncertain() -> io::Error {
-    io::Error::other("QuickFile could not confirm delivery. Check its reading list before opening the files again.")
+    io::Error::other("QuickFile couldn’t confirm whether the files opened. Check the sidebar before opening them again.")
 }
 
 fn not_delivered() -> io::Error {

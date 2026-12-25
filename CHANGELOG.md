@@ -1,5 +1,143 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Use **Share with (Beta)** in the title bar to share a saved file with a
+  messaging app. Selecting text no longer shows a share button.
+
+### Removed
+
+- Removed sharing with AI agents, including their background tasks and
+  result import. The sharing opt-in and document history are preserved.
+
+## [0.4.4] - 2026-12-25
+
+### Added
+
+- Open the macOS print panel from an interactive HTML report's Print button.
+  The print snapshot supports up to 20 MiB and omits external resources and
+  canvas drawings.
+- Zoom documents from 50% to 200% with **Command-Plus** and **Command-Minus**.
+  Each file in the sidebar keeps its zoom or PDF fit mode across restarts.
+- Copy a saved file to the clipboard, or copy rendered HTML text and selectable
+  text across all pages of a PDF.
+
+### Changed
+
+- **Command-0** resets zoom to 100%. Use **Option-Command-0** for the Markdown
+  Body style.
+- **Share with (Beta)** now shows known messaging apps while refreshing the
+  list. Share saved files from the title bar.
+
+### Removed
+
+- Removed AI agent actions and sharing from text selections.
+
+### Fixed
+
+- Display native MathML formulas in local HTML previews.
+- Keep the Markdown outline steady when switching files and focus the active
+  document when entering macOS full screen.
+
+### Security
+
+- Switching saved HTML versions re-enables scripts, including when returning
+  to **Current version**. Remote scripts can read the preview. Open only
+  trusted reports and choose **Return to Static Preview** to stop scripts
+  and remote loading for the selected version.
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.4) · [Release notes](docs/specs/0.4.4/release-notes.md) · [Release status](docs/release-status.md)
+
+## [0.4.3] - 2026-12-21
+
+### Added
+
+- Pin the document outline on the left and use Focus Mode independently of
+  full screen. Quick Look offers floating outlines for Markdown and PDF.
+- Follow absolute local Markdown links on macOS, including line numbers
+  in code, plain text and Markdown files.
+- Choose **Follow system** or **Direct** for update checks and downloads
+  in the new Settings window.
+
+### Changed
+
+- Press **Command-K** to search the reading list. The toolbar adapts to the
+  open file and view. Markdown tables and diagrams fit narrower windows.
+- Edit HTML up to 50 MiB. Larger files open as paged, read-only source.
+  A full read-only preview is available on request up to 200 MiB.
+- Drag a saved file into Feishu from **Share with (Beta)**. The shortcut
+  remembers the last target you chose.
+
+### Fixed
+
+- Keep the reading list in order when switching rows or navigating back
+  and forward. Prevent the toolbar from flickering between files.
+- Restore in-page navigation, sliders and live charts in HTML reports.
+- Retry HTML folder scans when the background watcher fails to start.
+
+### Security
+
+- Interactive HTML previews can now load HTTPS assets, including remote
+  scripts that can read the preview. Open only trusted HTML. Choose
+  **Return to Static Preview** to stop scripts and remote loading.
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.3) · [Release notes](docs/specs/0.4.3/release-notes.md) · [Release status](docs/release-status.md)
+
+## [0.4.2] - 2026-12-17
+
+### Added
+
+- Preview earlier PDFs read-only. Choose **Current version** in PDF or text
+  history to return to the current file. Recent entries show relative times.
+  [#162](https://github.com/DavidLiRocks/quickfile/pull/162) · [#170](https://github.com/DavidLiRocks/quickfile/pull/170)
+- With **Share with (Beta)** enabled on macOS, open WeChat sharing, paste a
+  file in Feishu or drag a file card into Teams. Each receives a copy of the
+  entire saved file, even from the selection menu. Confirm sending in the
+  receiving app. [#161](https://github.com/DavidLiRocks/quickfile/pull/161) · [#163](https://github.com/DavidLiRocks/quickfile/pull/163) · [#167](https://github.com/DavidLiRocks/quickfile/pull/167)
+
+### Changed
+
+- On first use, the reading list expands once a second distinct file appears.
+  The outline follows the document until you toggle it. QuickFile remembers
+  manual sidebar choices. [#170](https://github.com/DavidLiRocks/quickfile/pull/170)
+- Review release notes and installation progress in a dedicated macOS window.
+  Skip a version or ask for a reminder in 24 hours. Automatic updates download
+  before prompting. Manual downloads wait for your approval. [#159](https://github.com/DavidLiRocks/quickfile/pull/159)
+- The macOS app icon has a lighter gradient background. [#164](https://github.com/DavidLiRocks/quickfile/pull/164)
+
+### Fixed
+
+- Restore slide buttons, keyboard shortcuts and outline navigation in interactive
+  HTML presentations. [#155](https://github.com/DavidLiRocks/quickfile/pull/155)
+- Render Mermaid comparisons and line breaks correctly and accept supported
+  layout settings. [#157](https://github.com/DavidLiRocks/quickfile/pull/157)
+- Keep Select All inside the Markdown preview and selection highlights within
+  the text. [#158](https://github.com/DavidLiRocks/quickfile/pull/158)
+- Follow macOS light and dark appearance changes without reopening the app.
+  [#166](https://github.com/DavidLiRocks/quickfile/pull/166)
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.2) · [Release notes](docs/specs/0.4.2/release-notes.md) · [Release status](docs/release-status.md)
+
+## 0.4.1 — 2026-12-14
+
+- Move back and forward between visited files from the macOS title bar.
+- Align the document outline divider with the Markdown toolbar on macOS.
+  [#151](https://github.com/DavidLiRocks/quickfile/issues/151)
+- Render line breaks in Mermaid flowcharts and graphs while rejecting tags
+  with attributes. [PR #153](https://github.com/DavidLiRocks/quickfile/pull/153)
+- Preview saved document versions and restore one by saving it. QuickFile
+  archives the previous disk contents before replacing a file.
+- Opt into **Share with (Beta)** in **Settings → Share with**. It starts off
+  on new installs and upgrades. Turning it off removes both the toolbar button
+  and the text-selection control, including in open static HTML previews.
+- Share a saved file and optional selected text with a supported messaging app
+  or Agent. Agents work on copies and queue tasks for the same file. The
+  **Execute immediately** preference is separate from the Beta switch.
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.1) · [0.4.1 release notes](docs/specs/0.4.1/release-notes.md) · [Release status](docs/release-status.md)
+
 ## 0.4.0 — 2026-12-09
 
 ### Reading and opening files
@@ -78,3 +216,7 @@
 
 System integration and distribution status must be verified for the final
 installer. Experimental measurements are not release acceptance results.
+
+[0.4.4]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.3...v0.4.4
+[0.4.3]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.1...v0.4.2

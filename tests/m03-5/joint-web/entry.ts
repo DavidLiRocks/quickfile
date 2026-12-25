@@ -146,7 +146,7 @@ async function run() {
   await report('await-dirty-write');
   await until(() => app.editing!.diagnostics.list(first.id).some(issue => issue.code === 'EXTERNAL_CHANGED'));
   check(text() === draft && buffers.get(first.id).baseVersion === base, 'dirty text/old baseline survives real external rewrite');
-  const diagnosticButton = [...document.querySelectorAll<HTMLButtonElement>('.rw-toolbar button')].find(button => button.dataset.label === uiText('toolbar.diagnostics'))!;
+  const diagnosticButton = [...document.querySelectorAll<HTMLButtonElement>('.toolbar-end button')].find(button => button.dataset.label === uiText('toolbar.diagnostics'))!;
   diagnosticButton.click(); await until(() => document.querySelector('.rw-diagnostics li'));
   check(!!document.querySelector('.rw-diagnostic-details dd') && text() === draft && buffers.get(first.id).baseVersion === base, 'first real native-WK diagnostic detail import renders the saved issue without changing dirty bytes or baseline');
   diagnosticButton.click();
@@ -279,8 +279,8 @@ async function run() {
   app.commands.dispatch({command:'settings',operationId:crypto.randomUUID()},'native');
   const dialog=await until(()=>document.querySelector<HTMLDialogElement>('dialog.qf-settings[open]'));
   check(!(await desktopClient.getReaderFullscreenState()).actual,'settings native-command adapter exits actual fullscreen before modal');
-  const theme=dialog.querySelector<HTMLSelectElement>('select[id$="-theme"]')!,locale=dialog.querySelector<HTMLSelectElement>('select[id$="-locale"]')!;
-  theme.value='dark';theme.dispatchEvent(new Event('change'));locale.value='ar';locale.dispatchEvent(new Event('change'));await settings.flush();await readySettingsEnvironment();
+  const theme=dialog.querySelector<HTMLInputElement>('input[value="dark"]')!,locale=dialog.querySelector<HTMLSelectElement>('select[id$="-locale"]')!;
+  theme.click();locale.value='ar';locale.dispatchEvent(new Event('change'));await settings.flush();await readySettingsEnvironment();
   check(dialog.dir==='rtl'&&document.documentElement.dataset.theme==='dark','actual settings dialog updates Arabic RTL and dark theme in combined app');
   const stored=await invoke<import('../../../src/contracts/v03').SettingsReadResult>('read_app_settings');
   check(stored.value.theme==='dark'&&stored.value.locale==='ar','native settings file confirms real UI changes');

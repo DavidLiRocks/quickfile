@@ -15,6 +15,13 @@ import { I18nService } from '../i18n/service';
 
 /** CM renders only its viewport; the preview has its own immutable, read-only state. */
 export interface TextLinePreviewOptions { readonly formatter?: Pick<FormatterClient, 'format'>; readonly themeProvider?: ThemeProvider; readonly i18n?: I18nService }
+const previewLayout = EditorView.theme({
+  '&': { padding: 'var(--qf-editor-inset)' },
+  '.cm-scroller': { overscrollBehavior: 'contain' },
+  '.cm-content': { padding: '0' },
+  '.qf-reading-match': { backgroundColor: '#ffbd2780', outline: '1px solid #b66b00' },
+});
+
 export function createTextLinePreview(options: TextLinePreviewOptions = {}): TextPreviewAdapter {
   let input: TextPreviewInput | undefined, context: RenderContext | undefined, state: EditorState | undefined, view: EditorView | undefined, shell: HTMLElement | undefined;
   let saved: ViewState = defaultViewState('text'), disposed = false, interactive = false, raw = true, driver: 'source' | 'preview' = 'source';
@@ -68,7 +75,7 @@ export function createTextLinePreview(options: TextLinePreviewOptions = {}): Tex
       state = EditorState.create({ doc: text, extensions: [extensions, matchField, lineNumbers(), EditorState.readOnly.of(true), EditorView.editable.of(false),
         labelCompartment.of(label()),
         ...(next.wrap ?? next.snapshot.kind === 'text' ? [EditorView.lineWrapping] : []),
-        EditorView.theme({ '.qf-reading-match': { backgroundColor: '#ffbd2780', outline: '1px solid #b66b00' }, '&': { height: '100%', minHeight: '0', minWidth: '0', boxSizing: 'border-box', overflow: 'hidden', padding: next.snapshot.kind === 'text' ? '20px' : '16px' }, '@container (max-width: 480px)': { '&': { padding: '16px' } }, '.cm-scroller': { overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '13px', lineHeight: '1.6', overscrollBehavior: 'contain' }, '.cm-content': { padding: '0' }, '.cm-gutters': { background: 'transparent', border: 'none' } }),
+        previewLayout,
       ] });
     },
     async mount(container) {

@@ -9,8 +9,8 @@ import { cleanSvg } from '../renderers/diagrams/svg-policy';
 import { QuickLookRuntime } from './runtime';
 import { isPreviewReply } from './protocol';
 import type { QuickLookPresentationResolver } from './presentation';
-import { defaultQuickLookPresentation } from './presentation';
 import { ThemeService, type SystemAppearance } from '../settings/theme';
+import '../settings/theme.css';
 import './quicklook.css';
 
 interface QuickLookBridge { postMessage(message: Record<string, unknown>): Promise<unknown> }
@@ -110,4 +110,7 @@ window.quickFileQuickLook = {
   ready: () => runtime.ready(), retryLanguage: () => runtime.retryLanguage(),
 };
 addEventListener('pagehide', () => { void runtime.dispose(); });
-void native({ type: 'ready', requestId: window.quickFileQuickLookRequestId }).catch(() => { host.textContent = defaultQuickLookPresentation.labels.needsHost; });
+void native({ type: 'ready', requestId: window.quickFileQuickLookRequestId }).catch(() => runtime.showMissingHost({
+  preferredLanguages: navigator.languages,
+  systemAppearance: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+}));

@@ -1,7 +1,6 @@
 import type { NativeClient } from '../native/client';
 import { normalizeError, readerError, ReaderFailure } from '../domain/errors';
 import type { RenderContext } from '../renderers/contracts';
-import { markdownResourceService } from '../resources/markdown-service';
 import type { ResourceSource } from './native-document-source';
 import { RendererRegistry } from './renderer-registry';
 import { CommandRouter } from './command-router';
@@ -26,9 +25,9 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
       { scope: 'resource', detail: { resourceLabel: label } }) });
   };
   registry.registerLoader('markdown', async context => {
-    const [{ createMarkdownAdapter }, { createMarkdownDiagramService }, { createMarkdownWorkerParser }, { isImageResourceCandidate }] = await Promise.all([
+    const [{ createMarkdownAdapter }, { createMarkdownDiagramService }, { createMarkdownWorkerParser }, { isImageResourceCandidate }, { markdownResourceService }] = await Promise.all([
       import('../renderers/markdown/index'), import('../renderers/diagrams/index'),
-      import('../renderers/markdown/worker-client'), import('../renderers/markdown/services'),
+      import('../renderers/markdown/worker-client'), import('../renderers/markdown/services'), import('../resources/markdown-service'),
     ]);
     context.signal.throwIfAborted();
     // A controller belongs to one adapter run. A reload candidate must never
@@ -96,6 +95,13 @@ export function registerProductRenderers(registry: RendererRegistry, client: Nat
       onCurrentHeading: id => context.publish({ type: 'current-heading', id }),
     });
   });
+  registerPdfRenderer(registry, client, commands, interactive, observer);
+}
+
+// The desktop editing runtime supplies its own lazy text preview factories.
+// Only PDF needs the binary renderer registry in that entry point.
+export function registerPdfRenderer(registry: RendererRegistry, client: NativeClient, commands: CommandRouter,
+  interactive: (context: RenderContext) => boolean, observer?: ProductRendererObserver): void {
   registry.registerLoader('pdf', async context => {
     const { createPdfAdapter } = await import('../renderers/pdf/adapter');
     const links = commands.links(client, context, () => interactive(context));

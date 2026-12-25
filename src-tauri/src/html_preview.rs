@@ -9,7 +9,9 @@ use tauri::{
     Manager,
 };
 
-const MAX_PREVIEW_BYTES: usize = crate::broker::text_read::MAX_TEXT as usize;
+// Generated anchors, script references and the bridge can push an exact-limit
+// source over its disk size. Keep the combined serialized page and scripts bounded.
+const MAX_PREVIEW_BYTES: usize = crate::contracts03::MAX_HTML as usize + 1024 * 1024;
 // Each extracted script corresponds to a node in the bounded HTML parser.
 const MAX_INLINE_SCRIPTS: usize = 50_000;
 
@@ -17,7 +19,7 @@ struct Page {
     resource_scope_token: String,
     html: String,
     inline_scripts: Vec<String>,
-    allow_event_handlers: bool,
+    interactive: bool,
 }
 #[derive(Default)]
 pub struct HtmlPreviews {
@@ -30,7 +32,7 @@ impl HtmlPreviews {
         token: String,
         html: String,
         inline_scripts: Vec<String>,
-        allow_event_handlers: bool,
+        interactive: bool,
     ) -> Result<String, String> {
         if inline_scripts.len() > MAX_INLINE_SCRIPTS {
             return Err("RESOURCE_BUDGET".into());
@@ -53,7 +55,7 @@ impl HtmlPreviews {
                 resource_scope_token: token,
                 html,
                 inline_scripts,
-                allow_event_handlers,
+                interactive,
             }),
         );
         Ok(id)
@@ -63,11 +65,7 @@ impl HtmlPreviews {
             pages.remove(id);
         }
     }
-    fn read(&self, broker: &Broker, path: &str) -> Result<(&'static str, Vec<u8>, bool), String> {
-        let (id, reference) = path
-            .strip_prefix('/')
-            .and_then(|p| p.split_once('/'))
-            .ok_or("RESOURCE_FORBIDDEN")?;
+    fn active_page(&self, broker: &Broker, id: &str) -> Result<Arc<Page>, String> {
         let page = self
             .pages
             .lock()
@@ -76,11 +74,26 @@ impl HtmlPreviews {
             .cloned()
             .ok_or("TOKEN_EXPIRED")?;
         broker.validate_html_scope(&page.resource_scope_token)?;
+        Ok(page)
+    }
+    #[cfg(target_os = "macos")]
+    pub fn validate_print(&self, broker: &Broker, id: &str) -> Result<(), String> {
+        if !self.active_page(broker, id)?.interactive {
+            return Err("RESOURCE_FORBIDDEN".into());
+        }
+        Ok(())
+    }
+    fn read(&self, broker: &Broker, path: &str) -> Result<(&'static str, Vec<u8>, bool), String> {
+        let (id, reference) = path
+            .strip_prefix('/')
+            .and_then(|p| p.split_once('/'))
+            .ok_or("RESOURCE_FORBIDDEN")?;
+        let page = self.active_page(broker, id)?;
         match reference {
             "__document__.html" => Ok((
                 "text/html; charset=utf-8",
                 page.html.as_bytes().to_vec(),
-                page.allow_event_handlers,
+                page.interactive,
             )),
             "__qf_bridge.js" => Ok((
                 "text/javascript; charset=utf-8",
@@ -139,8 +152,8 @@ impl HtmlPreviews {
         } else {
             Err("RESOURCE_FORBIDDEN".into())
         };
-        let (status, mime, bytes, allow_event_handlers) = match result {
-            Ok((mime, bytes, allow_event_handlers)) => (200, mime, bytes, allow_event_handlers),
+        let (status, mime, bytes, interactive) = match result {
+            Ok((mime, bytes, interactive)) => (200, mime, bytes, interactive),
             Err(_) => (
                 404,
                 "text/plain",
@@ -148,16 +161,13 @@ impl HtmlPreviews {
                 false,
             ),
         };
-        // Response policy is independent of the application's CSP. No network,
-        // arbitrary file URLs, nested frames, forms, workers or eval are enabled.
-        let policy = "sandbox allow-scripts; default-src 'none'; script-src qf-html: http://qf-html.localhost; style-src qf-html: http://qf-html.localhost 'unsafe-inline'; img-src qf-html: http://qf-html.localhost data:; font-src qf-html: http://qf-html.localhost data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-        // Only the isolated document can run handler attributes. Inline script
-        // elements and eval still fall under script-src.
-        let policy = if allow_event_handlers {
-            format!("{policy}; script-src-attr 'unsafe-inline'")
-        } else {
-            policy.to_owned()
-        };
+        // Only the interactive document may load HTTPS assets. Keep the app,
+        // legacy local shells and individual resource responses offline.
+        let remote = if interactive { " https:" } else { "" };
+        let mut policy = format!("sandbox allow-scripts; default-src 'none'; script-src qf-html: http://qf-html.localhost{remote}; style-src qf-html: http://qf-html.localhost{remote} 'unsafe-inline'; img-src qf-html: http://qf-html.localhost{remote} data:; font-src qf-html: http://qf-html.localhost{remote} data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+        if interactive {
+            policy.push_str("; script-src-attr 'unsafe-inline'");
+        }
         Response::builder()
             .status(status)
             .header("Content-Type", mime)
@@ -180,7 +190,7 @@ pub async fn create_html_preview(
     resource_scope_token: String,
     html: String,
     inline_scripts: Option<Vec<String>>,
-    allow_event_handlers: Option<bool>,
+    interactive: Option<bool>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<HtmlPreviews>().create(
@@ -188,7 +198,7 @@ pub async fn create_html_preview(
             resource_scope_token,
             html,
             inline_scripts.unwrap_or_default(),
-            allow_event_handlers.unwrap_or(false),
+            interactive.unwrap_or(false),
         )
     })
     .await
@@ -336,6 +346,31 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn printing_requires_an_active_interactive_html_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.html");
+        std::fs::write(&path, "Report").unwrap();
+        let broker = Broker::default();
+        let pages = HtmlPreviews::default();
+        let token = resource_scope(&broker, &path);
+        let create = |live| {
+            pages
+                .create(&broker, token.clone(), "Report".into(), vec![], live)
+                .unwrap()
+        };
+        let live = create(true);
+        let passive = create(false);
+        assert!(pages.validate_print(&broker, &live).is_ok());
+        assert!(pages.validate_print(&broker, &passive).is_err());
+        pages.close(&live);
+        assert!(pages.validate_print(&broker, &live).is_err());
+        let revoked = create(true);
+        broker.close_document_resources(&token);
+        assert!(pages.validate_print(&broker, &revoked).is_err());
+    }
+
     #[test]
     fn inline_scripts_are_bound_to_their_preview_and_resource_scope() {
         let dir = std::env::temp_dir().join(format!("qf-html-{}", uuid::Uuid::new_v4()));
@@ -368,6 +403,30 @@ mod tests {
             .unwrap();
         let reference = "__qf_inline_0.js";
         let read = |id: &str, reference| respond(&pages, &broker, id, reference);
+        let document = read(&first, "__document__.html");
+        let policy = document.headers()["Content-Security-Policy"]
+            .to_str()
+            .unwrap();
+        for directive in ["script-src", "style-src", "img-src", "font-src"] {
+            assert!(policy.contains(&format!(
+                "{directive} qf-html: http://qf-html.localhost https:"
+            )));
+        }
+        for restriction in [
+            "sandbox allow-scripts",
+            "connect-src 'none'",
+            "frame-src 'none'",
+            "form-action 'none'",
+        ] {
+            assert!(policy.contains(restriction));
+        }
+        assert_eq!(document.headers()["Referrer-Policy"], "no-referrer");
+        for response in [read(&second, "__document__.html"), read(&first, reference)] {
+            assert!(!response.headers()["Content-Security-Policy"]
+                .to_str()
+                .unwrap()
+                .contains("https:"));
+        }
         assert!(
             read(&first, "__document__.html").headers()["Content-Security-Policy"]
                 .to_str()

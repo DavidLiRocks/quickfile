@@ -1,0 +1,78 @@
+{
+  "insert": [
+    [
+      { "id": "link", "label": "menu.link", "key": "CmdOrCtrl+K", "macKey": "CmdOrCtrl+Alt+K" },
+      { "id": "image", "label": "menu.image", "key": "CmdOrCtrl+Shift+I" },
+      { "id": "html-tag", "label": "html.wrapTag" }
+    ],
+    [
+      { "id": "table", "label": "menu.table" },
+      { "id": "rule", "label": "menu.rule" }
+    ],
+    [
+      { "id": "code-block", "label": "markdown.fencedCode", "key": "CmdOrCtrl+Shift+E" },
+      { "id": "mermaid", "label": "menu.mermaid" }
+    ],
+    [
+      { "id": "inline-math", "label": "menu.inlineMath" },
+      { "id": "math-block", "label": "menu.mathBlock" }
+    ]
+  ],
+  "view": [
+    [
+      { "id": "view-source", "label": "mode.source", "check": true },
+      { "id": "view-split", "label": "menu.splitView", "check": true },
+      { "id": "view-preview", "label": "mode.preview", "check": true }
+    ],
+    [
+      { "id": "view-sync", "label": "preview.sync", "check": true },
+      { "id": "view-wrap", "label": "toolbar.wrap", "check": true }
+    ],
+    [
+      { "id": "zoom-in", "label": "diagram.zoomIn", "macKey": "CmdOrCtrl+NumpadAdd" },
+      { "id": "zoom-out", "label": "diagram.zoomOut", "macKey": "CmdOrCtrl+-" },
+      { "id": "zoom-reset", "label": "menu.resetZoom", "macKey": "CmdOrCtrl+0" }
+    ],
+    [
+      { "id": "view-sidebar", "label": "menu.showSidebar", "check": true },
+      { "id": "view-outline", "label": "menu.showOutline", "check": true }
+    ]
+  ],
+  "format": [
+    [
+      { "id": "format-source", "label": "toolbar.format", "key": "Alt+Shift+F" }
+    ],
+    [
+      { "id": "indent", "label": "editor.indent", "key": "CmdOrCtrl+]" },
+      { "id": "outdent", "label": "editor.outdent", "key": "CmdOrCtrl+[" }
+    ],
+    [
+      { "id": "bold", "label": "markdown.bold", "key": "CmdOrCtrl+B", "check": true },
+      { "id": "italic", "label": "markdown.italic", "key": "CmdOrCtrl+I", "check": true },
+      { "id": "strike", "label": "menu.strike", "key": "CmdOrCtrl+Shift+X", "check": true },
+      { "id": "highlight", "label": "menu.highlight", "key": "CmdOrCtrl+Shift+H", "check": true },
+      { "id": "inline-code", "label": "menu.code", "key": "CmdOrCtrl+E", "check": true },
+      { "id": "sup", "label": "menu.sup", "check": true },
+      { "id": "sub", "label": "menu.sub", "check": true }
+    ],
+    [
+      { "id": "body", "label": "menu.body", "key": "CmdOrCtrl+0", "macKey": "CmdOrCtrl+Alt+0", "check": true },
+      { "id": "heading-1", "label": "menu.heading", "key": "CmdOrCtrl+1", "check": true },
+      { "id": "heading-2", "label": "menu.heading", "key": "CmdOrCtrl+2", "check": true },
+      { "id": "heading-3", "label": "menu.heading", "key": "CmdOrCtrl+3", "check": true },
+      { "id": "heading-4", "label": "menu.heading", "key": "CmdOrCtrl+4", "check": true },
+      { "id": "heading-5", "label": "menu.heading", "key": "CmdOrCtrl+5", "check": true },
+      { "id": "heading-6", "label": "menu.heading", "key": "CmdOrCtrl+6", "check": true },
+      { "id": "quote", "label": "markdown.quote", "key": "CmdOrCtrl+Shift+." }
+    ],
+    [
+      { "id": "bullet-list", "label": "markdown.bullet", "key": "CmdOrCtrl+Shift+8" },
+      { "id": "ordered-list", "label": "markdown.ordered", "key": "CmdOrCtrl+Shift+7" },
+      { "id": "task-list", "label": "markdown.task", "key": "CmdOrCtrl+Shift+9" },
+      { "id": "task-status", "label": "menu.taskStatus" }
+    ],
+    [
+      { "id": "clear", "label": "menu.clear", "key": "CmdOrCtrl+\\" }
+    ]
+  ]
+}

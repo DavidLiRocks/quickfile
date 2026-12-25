@@ -1,4 +1,5 @@
 use super::{bundle, install, release};
+use crate::settings::update_preferences::UpdateConnectionMode;
 use serde_json::json;
 use std::{
     fs,
@@ -163,19 +164,26 @@ fn signed_loopback_release_rejects_tampering_wrong_key_and_bundle_version() {
                 &updater,
                 &semver::Version::new(0, 4, 9),
                 &semver::Version::new(13, 0, 0),
+                UpdateConnectionMode::System,
             )
             .await
             .unwrap()
             .unwrap();
         assert_eq!(minimum, "13.0");
         source
-            .download(&update, &file, &cancel, |_, _| {})
+            .download(&update, &file, UpdateConnectionMode::System, &cancel, |_, _| {})
             .await
             .unwrap();
         cancel.cancel();
         assert_eq!(
             source
-                .download(&update, &root.join("cancelled"), &cancel, |_, _| {})
+                .download(
+                    &update,
+                    &root.join("cancelled"),
+                    UpdateConnectionMode::System,
+                    &cancel,
+                    |_, _| {},
+                )
                 .await,
             Err("UPDATE_CANCELLED")
         );
@@ -218,6 +226,58 @@ fn signed_loopback_release_rejects_tampering_wrong_key_and_bundle_version() {
     assert!(!state.matches_install(&current_intent, 0));
     state.download.as_mut().unwrap().candidate_id = "older candidate".into();
     assert!(state.ready_install().is_none());
+
+    state.download.as_mut().unwrap().candidate_id = "candidate".into();
+    assert!(state.should_download());
+    assert_eq!(
+        state
+            .dismiss("candidate", Some("first"), super::Dismiss::Skip)
+            .unwrap_err(),
+        "UPDATE_CANDIDATE_EXPIRED"
+    );
+    assert!(state.ready_install().is_some());
+    let cancelled = state.download.as_ref().unwrap().cancel.clone();
+    state
+        .dismiss("candidate", Some("second"), super::Dismiss::Skip)
+        .unwrap();
+    assert!(cancelled.is_cancelled());
+    assert!(state.ready_install().is_none());
+    assert!(state.download.is_none());
+    assert!(!state.should_download());
+    state.reminder = None;
+    state.manual_candidate = Some("candidate".into());
+    assert!(
+        !state.should_download(),
+        "future preference does not take over the visible offer"
+    );
+    state.manual_candidate = None;
+    state
+        .dismiss("candidate", None, super::Dismiss::Later)
+        .unwrap();
+    assert!(state.suppressed());
+    state.reminder = None;
+    state.phase = super::Phase::Verifying;
+    let token = CancellationToken::new();
+    state.download = Some(super::Download {
+        id: "third".into(),
+        candidate_id: "candidate".into(),
+        automatic: false,
+        cancel: token.clone(),
+        staging_path: None,
+        artifact: None,
+    });
+    state
+        .dismiss("candidate", Some("third"), super::Dismiss::Cancel)
+        .unwrap();
+    assert!(token.is_cancelled());
+    assert!(
+        !state.should_download(),
+        "cancel cannot restart an automatic task"
+    );
+    assert!(
+        state.automatic,
+        "cancel does not change the user's preference"
+    );
 
     let mut bytes = fs::read(file).unwrap();
     update.verify(&bytes).unwrap();
@@ -428,14 +488,18 @@ fn fixture_state() -> super::State {
         revision: 0,
         phase: super::Phase::Downloading,
         preferences: Ok(serde_json::from_value(
-            json!({"schemaVersion":1,"revision":0,"autoUpdate":true}),
+            json!({"schemaVersion":1,"revision":0,"autoUpdate":true,"connectionMode":"system"}),
         )
         .unwrap()),
+        reminder: None,
+        cancelled_version: None,
+        manual_candidate: None,
         automatic: true,
         automatic_generation: 0,
         manual_check_generation: 0,
         manual_pending: false,
         checked: None,
+        last_check_failed: None,
         starting: false,
         started: true,
         candidate: None,
@@ -486,4 +550,21 @@ fn opt_out_revokes_automatic_work_and_preserves_manual_ownership() {
     state.stop_automatic();
     assert!(!cancel.is_cancelled());
     assert_eq!(state.phase, Phase::Ready);
+}
+
+#[test]
+fn connection_mode_change_clears_check_cooldown_without_touching_automatic() {
+    let mut state = fixture_state();
+    let now = std::time::Instant::now();
+    state.checked = Some(now);
+    state.last_check_failed = Some(now);
+    let direct: crate::settings::update_preferences::UpdatePreferencesV1 = serde_json::from_value(
+        json!({"schemaVersion":1,"revision":1,"autoUpdate":true,"connectionMode":"direct"}),
+    )
+    .unwrap();
+    state.apply_preferences(Ok(direct.clone()), &Ok(direct), true, true, None);
+    assert_eq!(state.connection_mode(), UpdateConnectionMode::Direct);
+    assert!(state.checked.is_none());
+    assert!(state.last_check_failed.is_none());
+    assert!(state.automatic);
 }

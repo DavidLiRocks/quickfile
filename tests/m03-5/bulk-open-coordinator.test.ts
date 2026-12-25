@@ -41,7 +41,24 @@ function harness(documents=Array.from({length:3},(_,i)=>doc(i)),overrides:Partia
   const options:BulkOpenOptions={native,store,session,checkpoint:value=>{checkpoints.push(value);},operationId:()=>uuid(++op),now:()=>100,...overrides};
   return {native,store,session,writes,checkpoints,options,coordinator:new BulkOpenCoordinator(options)};
 }
+function promotionTargets(store: DocumentStore) {
+  const eligible: string[] = [];
+  store.subscribe((_state, action) => {
+    if (action.type === 'ACTIVATE' && action.sidebarOnReady === 'promote') eligible.push(action.documentId);
+  });
+  return eligible;
+}
 describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native bridge double only',()=>{
+  test.each(['current', 'superseded', 'new'])('only the final current batch target can move and reveal after reading (%s)', async mode => {
+    const h = harness([doc(0), doc(1)]);
+    const initial = mode === 'new' ? [doc(0)] : [doc(0), doc(1)];
+    h.store.dispatch({ type: 'REGISTER_BATCH', batch: { successes: initial.map((document, inputIndex) => ({ document, inputIndex })), failures: [] }, at: 1 });
+    const eligible = promotionTargets(h.store);
+    if (mode === 'superseded') h.native.onAck = async () => { h.coordinator.newNavigationIntent(); };
+    await h.coordinator.open(h.native.id, h.coordinator.newNavigationIntent());
+    expect(eligible).toEqual(mode === 'superseded' ? [] : [doc(1).id]);
+    expect(h.store.getSnapshot().order.readingIds).toEqual([doc(0).id, doc(1).id]);
+  });
   test('one Finder wake survives a single native worker busy with actual SystemOpen/Store/Session',async()=>{
     const h=harness();h.native.progress.origin='finder';let pulls=0,lists=0;const errors:string[]=[];
     const pull=h.native.getSegment.bind(h.native);h.native.getSegment=async(id,index)=>{if(++pulls===1)throw new ReaderFailure(readerError('BATCH_BUSY','bulk-pull'));return pull(id,index);};
@@ -79,15 +96,22 @@ describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native 
     expect(restored.getSnapshot().order).toEqual(saved.order);expect(restored.getSnapshot().activeDocumentId).toBe(saved.activeDocumentId);
     expect(restored.getSnapshot().documents.every(document=>!document.registrationPending&&!!document.registrationId&&!!document.fileRef)).toBe(true);
   });
-  test('1000 rows publish only after ACK, global reverse input order, one final activation and persisted session',async()=>{
+  test('1000 rows publish only after ACK, stable input order, one final activation and persisted session',async()=>{
     const h=harness(Array.from({length:1000},(_,i)=>doc(i)));const actions:string[]=[];
     h.store.subscribe((state,action)=>{actions.push(action.type);if(action.type==='REGISTER_BATCH')expect(h.native.progress.acceptedCount).toBeGreaterThanOrEqual(state.documents.length);});
     const final=await h.coordinator.open(h.native.id,h.coordinator.newNavigationIntent());
     expect(final.status).toBe('completed');expect(h.store.getSnapshot().documents).toHaveLength(1000);
-    expect(h.store.getSnapshot().order.readingIds).toEqual(Array.from({length:1000},(_,i)=>doc(999-i).id));
+    expect(h.store.getSnapshot().order.readingIds).toEqual(Array.from({length:1000},(_,i)=>doc(i).id));
     expect(actions.filter(action=>action==='REGISTER_BATCH')).toHaveLength(4);expect(actions.filter(action=>action==='ACTIVATE')).toHaveLength(2);
     expect(h.store.getSnapshot().activeDocumentId).toBe(doc(999).id);expect(h.coordinator.checkpoint(h.native.id).publishedThrough).toBe(3);
     expect(h.writes.at(-1)?.order.readingIds).toHaveLength(1000);expect(h.session.hasPendingChanges).toBe(false);
+  });
+  test.each([3, 300])('only the final target of %i files is eligible for promotion', async count => {
+    const h = harness(Array.from({ length: count }, (_, i) => doc(i)));
+    const eligible = promotionTargets(h.store);
+    await h.coordinator.open(h.native.id, h.coordinator.newNavigationIntent());
+    expect(eligible).toEqual([doc(count - 1).id]);
+    expect(h.store.getSnapshot().order.readingIds).toEqual(h.native.documents.map(row => row.id));
   });
   test('pending metadata never reaches Store before ACK and later navigation suppresses old final activation',async()=>{
     const h=harness();const gate=deferred<void>();h.native.onAck=()=>gate.promise;
@@ -142,9 +166,11 @@ describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native 
   });
   test.each(['ok','lost-after'] as const)('empty library ACK->cancel (%s reply) persists its exact accepted prefix and repeat cancel succeeds',async mode=>{
     const h=harness(Array.from({length:300},(_,i)=>doc(i)));h.native.ackMode=mode;
+    const eligible = promotionTargets(h.store);
     h.native.onAck=async()=>{h.native.onAck=undefined;await h.coordinator.cancel(h.native.id);};
     const result=await h.coordinator.open(h.native.id,h.coordinator.newNavigationIntent());
     expect(result.status).toBe('cancelled');expect(result.acceptedCount).toBe(256);
+    expect(eligible).toEqual([]);
     expect(h.store.getSnapshot().documents).toHaveLength(256);expect(h.store.getSnapshot().activeDocumentId).toBe(doc(255).id);
     expect(h.writes.at(-1)?.documents).toHaveLength(256);expect(h.writes.at(-1)?.activeDocumentId).toBe(doc(255).id);
     expect(h.session.hasPendingChanges).toBe(false);expect((await h.coordinator.cancel(h.native.id)).acceptedCount).toBe(256);
@@ -174,7 +200,7 @@ describe('bulk coordinator with actual DocumentStore/SessionCoordinator; native 
   test('recovery replays ACKed segments from verified cursor without a new ACK or navigation intent',async()=>{
     const h=harness();h.store.dispatch({type:'REGISTER_BATCH',batch:{successes:[{inputIndex:0,document:doc(999)}],failures:[]},at:1});h.native.progress={...h.native.progress,nextSegmentIndex:1,acceptedCount:3,status:'completed',sequence:1};
     await h.coordinator.recover({batchId:h.native.id,publishedThrough:-1,pendingAck:null,cancellation:null});
-    expect(h.store.getSnapshot().order.readingIds).toEqual([doc(2).id,doc(1).id,doc(0).id,doc(999).id]);expect(h.native.calls.some(call=>call.method==='ack')).toBe(false);expect(h.store.getSnapshot().activeDocumentId).toBe(doc(999).id);
+    expect(h.store.getSnapshot().order.readingIds).toEqual([doc(999).id,doc(0).id,doc(1).id,doc(2).id]);expect(h.native.calls.some(call=>call.method==='ack')).toBe(false);expect(h.store.getSnapshot().activeDocumentId).toBe(doc(999).id);
   });
   test('unknown/lost publication journal cannot silently re-add acknowledged documents',async()=>{
     const h=harness();h.native.progress={...h.native.progress,nextSegmentIndex:1,acceptedCount:3,status:'completed',sequence:1};

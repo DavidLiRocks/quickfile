@@ -1,8 +1,9 @@
 //! Product IPC bindings. Test helpers below remain native-test only.
 use crate::{
     broker::{
+        document_history::{HistoryList, HistoryListRequest, HistoryRead, HistoryReadRequest},
         save::{SaveBeginRequest, SaveResult},
-        text_read::{ResourceScopeDto, TextReadDto},
+        text_read::{HtmlPage, ResourceScopeDto, TextReadDto},
         Broker,
     },
     fullscreen::{FullscreenService, FullscreenState},
@@ -15,10 +16,31 @@ pub async fn begin_text_read(
     document_id: String,
     registration_id: String,
     generation: u64,
+    allow_large_html: Option<bool>,
 ) -> Result<TextReadDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Broker>()
-            .begin_text_read(&document_id, &registration_id, generation)
+        let broker = app.state::<Broker>();
+        if allow_large_html == Some(true) {
+            broker.begin_text_read_with_options(&document_id, &registration_id, generation, true)
+        } else {
+            broker.begin_text_read(&document_id, &registration_id, generation)
+        }
+    })
+    .await
+    .map_err(|_| "INTERNAL")?
+}
+#[tauri::command]
+pub async fn read_html_page(
+    app: tauri::AppHandle,
+    document_id: String,
+    registration_id: String,
+    index: u64,
+    expected_revision: Option<String>,
+) -> Result<HtmlPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Broker>().read_html_page(
+            &document_id, &registration_id, index, expected_revision.as_deref(),
+        )
     })
     .await
     .map_err(|_| "INTERNAL")?
@@ -137,6 +159,34 @@ pub async fn get_document_save_result(
     .await
     .map_err(|_| "INTERNAL")?
 }
+#[tauri::command]
+pub async fn list_document_history(
+    window: tauri::WebviewWindow,
+    request: HistoryListRequest,
+) -> Result<HistoryList, String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    let broker = window.state::<Broker>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || broker.list_document_history(request))
+        .await
+        .map_err(|_| "INTERNAL")?
+}
+
+#[tauri::command]
+pub async fn read_document_history(
+    window: tauri::WebviewWindow,
+    request: HistoryReadRequest,
+) -> Result<HistoryRead, String> {
+    if window.label() != "main" {
+        return Err("WINDOW_FORBIDDEN".into());
+    }
+    let broker = window.state::<Broker>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || broker.read_document_history(request))
+        .await
+        .map_err(|_| "INTERNAL")?
+}
+
 #[tauri::command]
 pub async fn list_pending_open_events(app: tauri::AppHandle) -> Result<PendingOpens, String> {
     tauri::async_runtime::spawn_blocking(move || {

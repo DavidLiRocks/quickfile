@@ -20,6 +20,8 @@ mod links;
 mod registry;
 #[path = "resources.rs"]
 mod resources;
+#[path = "share_file.rs"]
+mod share_file;
 pub use links::LinkDescriptor;
 pub use registry::{RegisteredDto, RegistrationBatch};
 #[cfg(test)]
@@ -29,6 +31,8 @@ pub use resources::ResourceDescriptor;
 pub mod active_document;
 #[path = "save.rs"]
 pub mod save;
+#[path = "document_history.rs"]
+pub mod document_history;
 #[path = "text_read.rs"]
 pub mod text_read;
 #[cfg(target_os = "macos")]
@@ -46,6 +50,7 @@ pub struct Broker {
     inner: std::sync::Arc<Mutex<Inner>>,
     salt: Vec<u8>,
     saves: std::sync::Arc<save::SaveService>,
+    history: Option<document_history::DocumentHistory>,
     watch: std::sync::Arc<Mutex<std::sync::Weak<crate::active_watch::ActiveFileWatchService>>>,
     snapshot_storage:
         std::sync::Arc<Mutex<Option<crate::immutable_snapshot::ImmutableSnapshotStorage>>>,
@@ -92,6 +97,7 @@ pub struct ReadLeaseDto {
     pub kind: String,
     pub size_bytes: u64,
     pub modified_ms: u128,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub disk_revision: String,
     pub resource_root_label: String,
 }
@@ -114,10 +120,11 @@ fn validate_document_metadata(is_file: bool, size: u64, kind: &str) -> Result<()
     if !is_file {
         return Err("FORMAT_INVALID".into());
     }
-    let limit = if kind == "pdf" {
-        100 * 1024 * 1024
+    // Registration only records metadata. Large HTML can be read page by page.
+    let limit = if kind == "html" {
+        crate::contracts03::MAX_SAFE_INTEGER
     } else {
-        5 * 1024 * 1024
+        crate::immutable_snapshot::SnapshotKind::document(kind).limit()
     };
     if size > limit {
         return Err("FILE_TOO_LARGE".into());
@@ -153,30 +160,41 @@ impl Broker {
             .registration_id
             .clone();
         let doc = self.authorize(id, &owner)?;
-        let source = crate::immutable_snapshot::AuthorizedSnapshotSource::from_authorized_parent(
-            doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?,
-            doc.path.parent().ok_or("FILE_FORBIDDEN")?.to_owned(),
-            doc.name.clone(),
-            if doc.kind == "pdf" {
-                crate::immutable_snapshot::SnapshotKind::Pdf
-            } else {
-                crate::immutable_snapshot::SnapshotKind::Text
-            },
-        )
-        .map_err(|e| e.0.to_owned())?;
+        let source = active_document::source(&doc)?;
         let snapshot = std::sync::Arc::new(
             self.snapshot_storage()?
                 .capture(&source, &std::sync::atomic::AtomicBool::new(false))
                 .map_err(|e| e.0.to_owned())?,
         );
+        let lease = self.lease_snapshot(&doc, generation, snapshot.clone(), false)?;
+        if doc.kind == "pdf" {
+            self.observe_pdf(&doc, &snapshot, &lease.disk_revision);
+        }
+        Ok(lease)
+    }
+    fn lease_snapshot(
+        &self,
+        doc: &text_read::AuthorizedDocument,
+        generation: u64,
+        snapshot: std::sync::Arc<crate::immutable_snapshot::ImmutableSnapshot>,
+        historical: bool,
+    ) -> Result<ReadLeaseDto, String> {
+        let id = doc.id.as_str();
         let root = doc.parent.try_clone().map_err(|error| crate::error::io_code(&error, "FILE_FORBIDDEN"))?;
         let root_path = doc.path.parent().ok_or("FORMAT_INVALID")?.to_owned();
         let mut inner = self.inner.lock().map_err(|_| "INTERNAL")?;
-        Self::check_text_owner(&inner, id, &owner)?;
+        Self::check_text_owner(&inner, id, &doc.owner)?;
         if inner.leases.len() >= 128 {
             return Err("SNAPSHOT_LIMIT".into());
         }
-        let disk_revision = inner.active.revision(id, snapshot.version().clone()).0;
+        let disk_revision = if historical {
+            // Keep the file watcher anchored to the live file during preview.
+            inner.active.live_pdfs.get(id)
+                .map(|live| live.disk_revision.clone())
+                .unwrap_or_default()
+        } else {
+            inner.active.revision(id, snapshot.version().clone()).0
+        };
         let version = &snapshot.version().file;
         let modified_ms = (version.modified.0 as i128 * 1000
             + version.modified.1 as i128 / 1_000_000)

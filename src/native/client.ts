@@ -67,7 +67,8 @@ export function createNativeClient(call: Invoke = invoke) {
     return normalizeNativeRead(bytes, args.length);
   }
   return {
-  beginRead: (documentId: string, generation: number) => command<ReadLease>('begin_document_read', { documentId, generation }),
+  beginRead: (documentId: string, generation: number, history?: { registrationId: string; version: number }) =>
+    command<ReadLease>('begin_document_read', { documentId, generation, ...(history && { history }) }),
   async readRange(readToken: string, offset: number, length: number, signal?: AbortSignal): Promise<ArrayBuffer> {
     return binary('read_document_bytes', { readToken, offset, length }, signal);
   },
@@ -77,6 +78,7 @@ export function createNativeClient(call: Invoke = invoke) {
   reselectDocument: (documentId: string) => command<RegisteredDocument | null>('reselect_document', { documentId }),
   /** Missing ownership clears a missing placeholder only; live registrations require their UUID. */
   releaseDocument: (documentId: string, registrationId?: string) => command<void>('release_document', { documentId, registrationId }),
+  copyDocumentFile: (documentId: string, registrationId: string) => command<void>('copy_document_file', { documentId, registrationId }),
   revealDocument: (documentId: string, registrationId: string) => command<void>('reveal_document', { documentId, registrationId }),
   restoreSession: () => command<RestoreResult>('restore_session'),
   saveSession: (snapshot: SessionSnapshot) => command<{ committedRevision: number }>('save_session', { revision: snapshot.revision, snapshot }),
@@ -84,13 +86,14 @@ export function createNativeClient(call: Invoke = invoke) {
     command<ResourceDescriptor>('resolve_resource', { readToken, relativeUrl, baseResourceId }),
   readResource: (resourceToken: string, offset: number, length: number, signal?: AbortSignal) =>
     binary('read_resource_bytes', { resourceToken, offset, length }, signal),
-  createHtmlPreview: (resourceScopeToken: string, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean) =>
-    command<string>('create_html_preview', { resourceScopeToken, html, ...(inlineScripts ? { inlineScripts } : {}), ...(allowEventHandlers ? { allowEventHandlers } : {}) }),
+  createHtmlPreview: (resourceScopeToken: string, html: string, inlineScripts?: readonly string[], interactive?: boolean) =>
+    command<string>('create_html_preview', { resourceScopeToken, html, ...(inlineScripts ? { inlineScripts } : {}), ...(interactive ? { interactive } : {}) }),
+  printHtmlPreview: (previewId: string, html: string) => command<void>('print_html_preview', { previewId, html }),
   closeHtmlPreview: (previewId: string) => command<void>('close_html_preview', { previewId }),
   finishClose: (requestId: string, exit: boolean, updateProof?: UpdateCloseProof, deferUpdate = false) =>
     command<void>('finish_close', { requestId, exit, ...(updateProof ? { updateProof } : {}), ...(deferUpdate ? { deferUpdate } : {}) }),
   setWindowSize: (width: number, height: number, fitScreen = false) => command<void>('restore_window_size', { width, height, fitScreen }),
-  registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external' }>('register_link', { readToken, reference }),
+  registerLink: (readToken: string, reference: string) => command<{ linkId: string; kind: 'local' | 'external'; lineNumber?: number }>('register_link', { readToken, reference }),
   issueLinkGesture: (readToken: string, linkId: string) => command<string>('issue_link_gesture', { readToken, linkId }),
   resolveDocumentLink: (readToken: string, linkId: string, gestureId: string) =>
     command<RegisteredDocument>('resolve_document_link', { readToken, linkId, gestureId }),

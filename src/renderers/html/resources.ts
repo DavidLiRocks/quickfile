@@ -1,7 +1,7 @@
 import { parseFragment, serialize, type DefaultTreeAdapterTypes as P } from 'parse5';
 import { LIMITS } from '../../domain/limits';
 import { parseDataImage } from '../../resources/data-image';
-import { htmlFailure, relativeReference, type HtmlResourceBytes, type ResourceLoader, type HtmlResourceDiagnostic } from './model';
+import { htmlFailure, linkReference, relativeReference, type HtmlParseOptions, type HtmlResourceBytes, type ResourceLoader, type HtmlResourceDiagnostic } from './model';
 
 const fontMimes = ['font/woff', 'font/woff2', 'font/ttf', 'font/otf'];
 const imageMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
@@ -40,10 +40,16 @@ export function sanitizeSvg(bytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>
     if ('childNodes' in node) for (const child of node.childNodes) count.push({ node: child, depth: depth + 1 });
     if ('tagName' in node && node.tagName === 'template') count.push({ node: (node as P.Template).content, depth: depth + 1 });
   }
-  const queue: Array<{ parent: P.ParentNode; depth: number }> = [{ parent: tree, depth: 0 }];
+  sanitizeSvgChildren(tree);
+  if (!tree.childNodes.some(n => 'tagName' in n && n.tagName === 'svg')) htmlFailure('RESOURCE_TYPE');
+  return { bytes: new TextEncoder().encode(serialize(tree)), nodes };
+}
+
+/** Both callers have already counted and depth-checked the entire input tree. */
+export function sanitizeSvgChildren(root: Pick<P.ParentNode, 'childNodes'>): void {
+  const queue = [root];
   while (queue.length) {
-    const { parent, depth } = queue.pop()!;
-    if (depth > 256) htmlFailure('RESOURCE_BUDGET');
+    const parent = queue.pop()!;
     for (const child of [...parent.childNodes]) {
       if ('tagName' in child) {
         if (child.namespaceURI !== 'http://www.w3.org/2000/svg' || !svgTags.has(child.tagName)) {
@@ -65,12 +71,10 @@ export function sanitizeSvg(bytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>
         child.attrs = child.attrs.filter(attr => attr.name !== 'xmlns');
         if (preferredHref && /^#[\w:.-]+$/.test(preferredHref.value)) child.attrs.push({ name: 'href', value: preferredHref.value });
         if (child.tagName === 'svg') child.attrs.push({ name: 'xmlns', value: 'http://www.w3.org/2000/svg' });
-        queue.push({ parent: child, depth: depth + 1 });
+        queue.push(child);
       } else if (child.nodeName !== '#text') parent.childNodes.splice(parent.childNodes.indexOf(child), 1);
     }
   }
-  if (!tree.childNodes.some(n => 'tagName' in n && n.tagName === 'svg')) htmlFailure('RESOURCE_TYPE');
-  return { bytes: new TextEncoder().encode(serialize(tree)), nodes };
 }
 export class HtmlResources {
   readonly diagnostics = new Set<string>();
@@ -114,7 +118,17 @@ export class HtmlResources {
   private readonly cache = new Map<string, Promise<HtmlResourceBytes>>();
   private readonly canonical = new Map<string, HtmlResourceBytes>();
   private readonly passiveCache = new Map<string, { url: string; nodes: number }>();
-  constructor(private readonly load: ResourceLoader, private readonly signal: AbortSignal, nodes: number) { this.nodes = nodes; }
+  constructor(private readonly load: ResourceLoader, private readonly signal: AbortSignal, nodes: number,
+    readonly options: HtmlParseOptions = {}) { this.nodes = nodes; }
+  hasRemoteResources = false;
+  /** The browser loads these inside the isolated page. Never hand a remote URL to the file broker. */
+  remoteUrl(reference: string): string | null {
+    if (!this.options.allowScripts || !this.options.allowRemoteResources) return null;
+    const url = reference.startsWith('//') ? 'https:' + reference : reference;
+    if (!/^https:\/\//i.test(url) || !linkReference(url)) return null;
+    this.hasRemoteResources = true;
+    return new URL(url).href;
+  }
   diagnose(cause: unknown, reference: string | null = null, base: string | null = null): void {
     this.signal.throwIfAborted();
     const code = cause instanceof Error && /^[A-Z][A-Z_]+$/.test(cause.message) ? cause.message

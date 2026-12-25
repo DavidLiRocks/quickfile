@@ -16,6 +16,9 @@ export class LazySourceSearch {
   get isOpen(): boolean { return !!this.pending || !!this.search?.isOpen; }
   contains(node: Node): boolean { return this.search?.node.contains(node) ?? false; }
   open(trigger: HTMLElement, replace = false): void {
+    // Document and view changes close the panel. Switching commands in the
+    // same editor should keep the query, matches and original return focus.
+    if (this.search?.isOpen) return this.search.open(trigger, replace);
     this.close(false);
     const context = this.options.currentContext(), documentId = this.options.host.documentId;
     if (this.disposed || !context || !documentId || !this.options.host.mounted || !trigger.isConnected) return;

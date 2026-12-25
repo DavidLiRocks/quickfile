@@ -18,12 +18,21 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
-fn request(expected_revision: u64, auto_update: bool) -> WriteUpdatePreferencesRequest {
+fn request_with_mode(
+    expected_revision: u64,
+    auto_update: bool,
+    connection_mode: UpdateConnectionMode,
+) -> WriteUpdatePreferencesRequest {
     WriteUpdatePreferencesRequest {
         operation_id: Id(uuid::Uuid::new_v4().to_string()),
         expected_revision,
         auto_update,
+        connection_mode,
     }
+}
+
+fn request(expected_revision: u64, auto_update: bool) -> WriteUpdatePreferencesRequest {
+    request_with_mode(expected_revision, auto_update, UpdateConnectionMode::System)
 }
 
 #[test]
@@ -239,5 +248,65 @@ fn precommit_failure_and_postrename_uncertainty_can_recover() {
             .unwrap()
             .revision,
         2
+    );
+}
+
+#[test]
+fn reminders_survive_relaunch_without_changing_update_preferences() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    assert!(store.update_reminder().is_none());
+    store
+        .save_update_reminder(&UpdateReminder::Later {
+            version: "0.4.2".into(),
+            until: 86_500,
+        })
+        .unwrap();
+    let reminder = fixture.store().update_reminder().unwrap();
+    assert!(reminder.suppresses("0.4.2", 86_499));
+    assert!(!reminder.suppresses("0.4.2", 86_500));
+    assert!(!reminder.suppresses("0.4.3", 101));
+    store
+        .save_update_reminder(&UpdateReminder::Skip {
+            version: "0.4.2".into(),
+        })
+        .unwrap();
+    let reminder = fixture.store().update_reminder().unwrap();
+    assert!(reminder.suppresses("0.4.2", u64::MAX));
+    assert!(!reminder.suppresses("0.4.3", 0));
+    assert_eq!(
+        store.read_update_preferences().unwrap(),
+        UpdatePreferencesV1::default()
+    );
+}
+
+#[test]
+fn legacy_preferences_default_to_system_connection_and_persist_direct() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let legacy = br#"{"schemaVersion":1,"revision":3,"autoUpdate":false}"#;
+    fs::write(fixture.0.join(NAME), legacy).unwrap();
+    let loaded = store.read_update_preferences().unwrap();
+    assert!(!loaded.auto_update);
+    assert_eq!(loaded.connection_mode, UpdateConnectionMode::System);
+    assert_eq!(loaded.revision, 3);
+    assert_eq!(
+        store
+            .write_update_preferences(request_with_mode(3, false, UpdateConnectionMode::System))
+            .unwrap(),
+        loaded
+    );
+    assert_eq!(fs::read(fixture.0.join(NAME)).unwrap(), legacy);
+
+    let direct = store
+        .write_update_preferences(request_with_mode(3, false, UpdateConnectionMode::Direct))
+        .unwrap();
+    assert_eq!(
+        (direct.revision, direct.auto_update, direct.connection_mode),
+        (4, false, UpdateConnectionMode::Direct)
+    );
+    assert_eq!(
+        fixture.store().read_update_preferences().unwrap(),
+        direct
     );
 }

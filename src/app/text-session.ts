@@ -1,5 +1,6 @@
 import { BufferStore, type BufferVersion, type DiskBufferInput } from '../editor/buffers';
-import { languageExtensions } from '../editor/languages';
+import { editorExtensions } from '../editor/languages';
+import { LIMITS, textReadLimit } from '../domain/limits';
 import type { DocumentEntry } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { DocumentBinding, TextNativeClient } from '../native/text-client';
@@ -51,14 +52,14 @@ export class TextSession {
     });
   }
 
-  ensure(entry: DocumentEntry, generation: number, signal?: AbortSignal): Promise<void> {
+  ensure(entry: DocumentEntry, generation: number, signal?: AbortSignal, allowLargeHtml = false): Promise<void> {
     return this.serial(entry.id, async () => {
       signal?.throwIfAborted();
       const current = this.options.entryFor(entry.id);
       if (!current || current.registrationId !== entry.registrationId) throw new DOMException('Superseded registration', 'AbortError');
       if (entry.kind === 'pdf') throw new Error('FORMAT_READ_ONLY');
       if (this.buffers.has(entry.id)) { await this.adoptNow(entry); signal?.throwIfAborted(); return; }
-      const input = await this.readInput(entry, generation, signal);
+      const input = await this.readInput(entry, generation, signal, allowLargeHtml);
       try {
         signal?.throwIfAborted();
         if (this.options.entryFor(entry.id)?.registrationId !== entry.registrationId) throw new DOMException('Superseded registration', 'AbortError');
@@ -97,6 +98,7 @@ export class TextSession {
 
   save(documentId: string, overwriteConflictToken: string | null = null): Promise<SaveOutcome> {
     if (this.ownershipUncertain.has(documentId)) return Promise.reject(new Error('BASELINE_UNCERTAIN'));
+    if (this.buffers.has(documentId) && this.buffers.isReplacing(documentId)) return Promise.reject(new Error('SAVE_PENDING'));
     // A repeated shortcut joins the existing actor and requests the latest snapshot after it.
     if (this.saves.isSaving(documentId) && !this.saves.hasUncertainResult(documentId)) {
       return this.saves.save(documentId, overwriteConflictToken);
@@ -149,15 +151,16 @@ export class TextSession {
       const entry = this.options.entryFor(documentId);
       if (!entry) throw new Error('UNKNOWN_DOCUMENT');
       await this.adoptNow(entry);
-      return this.readInput(entry, generation);
+      const large = entry.kind === 'html' && this.buffers.has(documentId) && this.buffers.get(documentId).byteLength > LIMITS.htmlEditBytes;
+      return this.readInput(entry, generation, undefined, large);
     });
   }
-  private async readInput(entry: DocumentEntry, generation: number, signal?: AbortSignal): Promise<DiskBufferInput> {
+  private async readInput(entry: DocumentEntry, generation: number, signal?: AbortSignal, allowLargeHtml = false): Promise<DiskBufferInput> {
     if (entry.kind === 'pdf') throw new Error('FORMAT_READ_ONLY');
-    const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+    const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
     signal?.throwIfAborted();
     const binding = this.binding(entry);
-    const read = await this.options.client.readTextSnapshot(binding, generation, signal);
+    const read = await this.options.client.readTextSnapshot(binding, generation, signal, entry.kind, allowLargeHtml);
     const input: DiskBufferInput = { documentId: entry.id, bytes: read.bytes, baseVersion: read.lease.baseVersion,
       writable: read.lease.writable, kind: entry.kind, language: entry.language, extensions };
     this.prepared.set(input, { binding, baseVersion: input.baseVersion });
@@ -242,13 +245,15 @@ export class TextSession {
       if (this.buffers.get(id).dirty && (!options.discard || !this.buffers.matches(options.discard))) return 'conflict';
       const candidate = options.candidate;
       if (!candidate.lease.baseVersion || candidate.lease.kind !== 'text') throw new Error('PROBE_STALE');
+      const large = entry.kind === 'html' && this.buffers.get(id).byteLength > LIMITS.htmlEditBytes;
+      if (candidate.lease.byteLength > textReadLimit(entry.kind, candidate.lease.writable, large)) throw new Error('TEXT_READ_INVALID');
       const bytes = new Uint8Array(candidate.lease.byteLength);
       for (let offset = 0; offset < bytes.length; offset += 1024 * 1024) {
         options.signal.throwIfAborted();
         const part = await this.options.client.readRange(candidate.lease.readToken, offset, Math.min(1024 * 1024, bytes.length-offset));
         bytes.set(new Uint8Array(part), offset);
       }
-      const extensions = await languageExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
+      const extensions = await editorExtensions(entry.kind === 'html' ? 'html' : entry.language ?? 'text');
       const input: DiskBufferInput = { documentId: id, bytes, baseVersion: candidate.lease.baseVersion,
         writable: candidate.lease.writable ?? this.buffers.get(id).writable,
         kind: entry.kind, language: entry.language, extensions };
@@ -272,8 +277,8 @@ export class TextSession {
       }
       // Native CAS is already committed. Always restore owner before observing
       // UI/selection guards; input after the await must retain its old baseline.
-      const previous = { binding: { ...owner.binding }, baseVersion: owner.baseVersion };
       owner.binding = { documentId: id, registrationId: adopted.binding.registrationId };
+      const previous = { binding: owner.binding, baseVersion: owner.baseVersion };
       options.onAdopt(adopted);
       let committed = false;
       try {

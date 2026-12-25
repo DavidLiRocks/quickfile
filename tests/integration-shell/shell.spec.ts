@@ -91,9 +91,9 @@ test('outline tree supports parent/child keys, collapse ancestor highlighting an
 test('context menu, shortcut echo and modal close preserve document and focus',async({page})=>{
  await open(page,['md','other']);const row=page.locator('[data-document-id=md] .doc-activate');await row.focus();await page.keyboard.press('Shift+F10');
  await expect(page.getByRole('menu')).toBeVisible();await page.keyboard.press('Escape');await expect(row).toBeFocused();
- await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'移至固定阅读',exact:true}).click();
+ await page.keyboard.press('Shift+F10');await page.getByRole('menuitem',{name:'Pin',exact:true}).click();
  await expect(page.locator('.pinned [data-document-id=md]')).toBeVisible();await expect(row).toBeFocused();await row.click();await ready(page);
- await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/放大/}).click();
+ await expect(page.locator('.qf-diagram-image')).toBeVisible();await page.getByRole('button',{name:/Enlarge Diagram/}).click();
  await expect(page.locator('dialog[open]')).toBeVisible();await page.keyboard.press('Meta+w');
  await expect(page.locator('dialog[open]')).toHaveCount(0);expect(await page.locator('.doc-row').count()).toBe(2);
  await page.evaluate(()=>window.shellTest.command('close'));
@@ -105,18 +105,20 @@ test('minimum layout overlay closes on outside/Escape and dark theme remains rea
  await page.setViewportSize({width:800,height:560});await page.reload();await page.waitForFunction(()=>!!window.shellTest);await open(page,['md']);
  const panes=await page.locator('.qf-md-source,.qf-md-preview').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
  expect(panes[0].width).toBeGreaterThanOrEqual(260);expect(panes[1].width).toBeGreaterThanOrEqual(260);expect(panes[0].y).toBe(panes[1].y);
- await page.getByRole('button',{name:'大纲',exact:true}).click();await expect(page.locator('.outline-panel')).toBeVisible();
+ await page.locator('.sidebar-toggle').click();await expect(page.locator('.app-shell')).toHaveClass(/outline-overlay/);
+ await expect(page.locator('.outline-panel')).toBeVisible();
  await page.locator('.document-title').click();await expect(page.locator('.outline-panel')).toBeHidden();
- await page.getByRole('button',{name:'大纲',exact:true}).click();await page.keyboard.press('Escape');await expect(page.locator('.outline-panel')).toBeHidden();
- await page.emulateMedia({colorScheme:'dark'});await expect.poll(()=>page.locator('.workspace').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(32, 39, 34)');
+ await page.getByRole('button',{name:'Document outline',exact:true}).click();await page.keyboard.press('Escape');await expect(page.locator('.outline-panel')).toBeHidden();
+ await page.emulateMedia({colorScheme:'dark'});await expect.poll(()=>page.locator('.workspace').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(37, 37, 39)');
 });
 
 test('resource details and trusted links, reload failures retain readable body and outline',async({page})=>{
  await open(page,['md']);await expect(page.locator('.resource-diagnostics summary')).toContainText('2');await page.locator('.resource-diagnostics summary').click();
  await expect(page.locator('.resource-diagnostics')).toContainText('missing.png');await expect(page.locator('.resource-diagnostics')).toContainText('https://invalid.example/image.png');
  const link=page.locator('.qf-md-preview a').first();await link.evaluate(el=>(el as HTMLElement).click());expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(0);
- await page.getByRole('link',{name:'Outside',exact:true}).click();await expect(page.locator('.resource-diagnostics')).toContainText('../outside.md');await expect(page.locator('.resource-diagnostics')).toContainText('文件选择器');
- await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();
+ await page.getByRole('link',{name:'Outside',exact:true}).click();await expect(page.locator('.resource-diagnostics')).toContainText('../outside.md');await expect(page.locator('.resource-diagnostics')).toContainText('file picker');
+ await expect(page.locator('.toolbar .reload-document')).toHaveCount(0);
+ await page.evaluate(()=>window.shellTest.fail('md',true));await page.keyboard.press('Control+r');
  await expect(page.locator('.document-error')).toBeVisible();await expect(page.locator('.qf-md-source')).toBeVisible();await expect(page.locator('.outline-item').first()).toContainText('Root');
  await link.focus();await page.keyboard.press('Enter');await ready(page,'html');expect((await page.evaluate(()=>window.shellTest.counts())).gestures).toBe(2);
 });
@@ -148,11 +150,15 @@ test('HTML READY under the production parent CSP',async({page},testInfo)=>{
 });
 
 test('reselect merges into an existing identity and retains target group and position',async({page})=>{
- await open(page,['md','other']);await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=650;});await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
+ await open(page,['md','other']);
+ const source=page.locator('.qf-md-source');
+ await source.hover();await page.mouse.wheel(0,650);
+ await expect.poll(()=>source.evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
+ await page.locator('[data-document-id=md] .doc-activate').click();await ready(page);
  await page.locator('[data-document-id=md]').hover();await page.locator('[data-document-id=md] .doc-action').first().click();
  await page.locator('.qf-md-source').evaluate(el=>{el.scrollTop=800;});
- await page.evaluate(()=>window.shellTest.fail('md',true));await page.getByRole('button',{name:'重新加载',exact:true}).click();await expect(page.locator('.document-error')).toBeVisible();
- await page.getByRole('button',{name:'重新选择文件',exact:true}).click();await ready(page);
+ await page.evaluate(()=>{window.shellTest.fail('md',true);window.shellTest.command('reload');});await expect(page.locator('.document-error')).toBeVisible();
+ await page.getByRole('button',{name:'Choose File Again',exact:true}).click();await ready(page);
  await expect(page.locator('.doc-row')).toHaveCount(1);await expect(page.locator('.recent [data-document-id=other]')).toBeVisible();
  await expect.poll(()=>page.locator('.qf-md-source').evaluate(el=>el.scrollTop)).toBeGreaterThan(500);
  await expect(page.locator('[data-document-id=other] .doc-activate')).toBeFocused();

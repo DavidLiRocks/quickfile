@@ -1,4 +1,4 @@
-import { copyViewState, type DocumentEntry, type ViewState } from '../domain/document';
+import { copyViewState, textPreferences, type DocumentEntry, type ViewState } from '../domain/document';
 import { normalizeError, type ReaderError } from '../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../domain/outline';
 import type { TextSnapshot } from '../editor/buffers';
@@ -107,6 +107,14 @@ export class TextPreviewHost {
     try { await run.adapter!.navigate(target); }
     catch (cause) { if (this.currentBody(run)) this.publish(run, { type: 'diagnostic', error: normalizeError(cause, run.stamp.requestId) }); }
   }
+  async readRenderedText(documentId: string, signal: AbortSignal): Promise<string> {
+    const run = this.committed;
+    if (!run?.adapter?.readRenderedText || run.stamp.documentId !== documentId || !this.currentBody(run)) throw new Error('PREVIEW_UNAVAILABLE');
+    const text = await run.adapter.readRenderedText(signal);
+    signal.throwIfAborted();
+    if (!this.currentBody(run)) throw new DOMException('Preview changed', 'AbortError');
+    return text;
+  }
   getSearchTarget(): PreviewSearchTarget | null {
     const run = this.committed;
     if (!run || !this.currentBody(run)) return null;
@@ -178,7 +186,7 @@ export class TextPreviewHost {
         // Retain the live reading position, but apply the latest workspace
         // preferences when a mode/synchronization change rebuilds this body.
         await adapter.restore(saved && saved.kind === view.kind && saved.kind !== 'pdf' && view.kind !== 'pdf'
-          ? { ...saved, mode: view.mode, wrap: view.wrap, splitRatio: view.splitRatio, codePreviewFormatting: view.codePreviewFormatting,
+          ? { ...saved, ...textPreferences(view),
             ...('syncEnabled' in view ? { syncEnabled: view.syncEnabled } : {}) } : view);
         if (!this.current(run)) return;
       } while (revision !== (this.committed?.viewRevision ?? 0));
@@ -199,7 +207,16 @@ export class TextPreviewHost {
   }
   private publish(run: Run, event: RendererEvent): void {
     if (!this.current(run)) return;
-    if (this.committed !== run) { if (event.type !== 'view' && event.type !== 'outline') run.notices.push(event); return; }
+    if (this.committed !== run) {
+      if (event.type === 'view' || event.type === 'outline') return;
+      // Mount can report the first heading before restore reaches the saved position.
+      if (event.type === 'current-heading') {
+        const previous = run.notices.findIndex(notice => notice.type === 'current-heading');
+        if (previous >= 0) run.notices.splice(previous, 1);
+      }
+      run.notices.push(event);
+      return;
+    }
     if (event.type === 'view') run.viewRevision++;
     this.emit({ type: 'renderer', stamp: run.stamp, event });
   }

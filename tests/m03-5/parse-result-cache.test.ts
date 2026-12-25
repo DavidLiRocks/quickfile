@@ -49,6 +49,17 @@ describe('production bounded pure Markdown parse cache', () => {
     expect(cache.size).toBeLessThan(24); expect(cache.admit(key('oversize'), 'x'.repeat(350_000), parsed('x'.repeat(350_000)), s)).toBe(false);
     expect(cache.admit(key('k'.repeat(600_000)), 'x', parsed(), s)).toBe(false);
   });
+  it('skips model traversal and evicts the previous revision when the two text charges alone exceed the cap', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    expect(cache.admit(key(), 'x', parsed(), s)).toBe(true);
+    const text = 'x'.repeat(PARSE_CACHE_LIMITS.entryBytes / 4 + 1), model = parsed(text);
+    let visited = false;
+    Object.defineProperty(model, 'chunks', { enumerable: true, get() { visited = true; return []; } });
+    expect(cache.admit(key('doc', 1), text, model, s)).toBe(false);
+    expect(visited).toBe(false);
+    expect(cache.lookup(key(), 'x', s)).toBeUndefined();
+    expect(cache.retainedCharge).toBe(0);
+  });
   it('abort/late admission/dispose are bounded and retain no late data', () => {
     const cache = new MarkdownParseResultCache(), abort = new AbortController(); abort.abort();
     expect(() => cache.admit(key(), 'x', parsed(), abort.signal)).toThrowError(DOMException);

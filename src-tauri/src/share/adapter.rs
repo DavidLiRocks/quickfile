@@ -1,0 +1,191 @@
+// Adapter implementations are added as each target passes #79.
+#![allow(dead_code)]
+
+use super::contracts::*;
+use crate::immutable_snapshot::{ImmutableSnapshot, SnapshotError};
+use std::{ffi::OsString, sync::Arc, time::Instant};
+
+/// Native-only fingerprint of the resolved installation and handoff route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InstallationIdentity(pub [u8; 32]);
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Candidate {
+    pub identity: InstallationIdentity,
+    pub target: ShareTarget,
+}
+
+pub(crate) enum Probe {
+    Installed(Candidate),
+    NotInstalled,
+    Failed(ShareErrorCode),
+}
+
+pub(crate) struct MessageAttachment {
+    pub file_name: OsString,
+    snapshot: ImmutableSnapshot,
+}
+
+impl MessageAttachment {
+    pub(crate) fn new(file_name: OsString, snapshot: ImmutableSnapshot) -> Self {
+        Self {
+            file_name,
+            snapshot,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn stage_file(
+        &self,
+    ) -> Result<(tempfile::TempDir, std::path::PathBuf), ShareFailure> {
+        use std::os::unix::fs::PermissionsExt;
+        let name = std::path::Path::new(&self.file_name);
+        if name.file_name() != Some(self.file_name.as_os_str()) {
+            return Err(ShareErrorCode::AttachmentUnavailable.into());
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("quickfile-share-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
+        let path = directory.path().join(name);
+        copy_snapshot(&self.snapshot, &path)?;
+        Ok((directory, path))
+    }
+
+    pub fn byte_length(&self) -> u64 {
+        self.snapshot.byte_length()
+    }
+
+    pub fn read_range(&self, offset: u64, length: u64) -> Result<Vec<u8>, SnapshotError> {
+        self.snapshot.read_range(offset, length)
+    }
+}
+
+pub(super) fn copy_snapshot(
+    snapshot: &ImmutableSnapshot,
+    path: &std::path::Path,
+) -> Result<(), ShareFailure> {
+    use crate::native_fs;
+    use std::io::Write;
+    let mut destination = native_fs::private_options()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
+    let mut offset = 0;
+    while offset < snapshot.byte_length() {
+        let length = (snapshot.byte_length() - offset).min(crate::immutable_snapshot::CHUNK as u64);
+        let bytes = snapshot
+            .read_range(offset, length)
+            .map_err(|e| ShareFailure::file(e.0))?;
+        destination
+            .write_all(&bytes)
+            .map_err(|_| ShareErrorCode::AttachmentUnavailable)?;
+        offset += length;
+    }
+    Ok(())
+}
+
+pub(crate) struct ShareInput<'a> {
+    pub operation_id: &'a str,
+    pub message: &'a str,
+    pub attachment: &'a Arc<MessageAttachment>,
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) const FILE_ONLY: ActionAvailability = ActionAvailability::Available {
+    limits: ShareLimits {
+        message_bytes: 0,
+        encoded_bytes: None,
+    },
+    receipt: ReceiptKind::Handoff,
+    queryable: false,
+};
+
+#[cfg(target_os = "macos")]
+impl ShareInput<'_> {
+    pub(crate) fn stage_file_only(
+        &self,
+    ) -> Result<(tempfile::TempDir, std::path::PathBuf), ShareFailure> {
+        if !self.message.is_empty() {
+            return Err(ShareErrorCode::IpcPayloadInvalid.into());
+        }
+        self.attachment.stage_file()
+    }
+}
+
+/// Encoded, target-owned input. Only dispatch may open a target or submit data.
+pub(crate) trait EncodedShare: Send {
+    fn encoded_bytes(&self) -> usize;
+    fn dispatch(self: Box<Self>, deadline: Instant) -> DispatchResult;
+}
+
+pub(crate) enum DispatchResult {
+    Rejected(ShareFailure),
+    HandedOff,
+    Sent,
+    Unknown,
+}
+
+pub(crate) enum PolledStatus {
+    Pending,
+    Rejected(ShareFailure),
+    HandedOff,
+    Sent,
+}
+
+/// Compiled-in ports. Probe and encode use no vendor side effects; dispatch
+/// must use the same verified installation and recheck it at the OS boundary.
+/// A deadline after a possible handoff yields Unknown. Poll is read-only and
+/// must query the exact installation/operation even if the app changed later.
+pub(crate) trait ShareAdapter: Send + Sync {
+    fn target_id(&self) -> TargetId;
+    fn probe(&self, deadline: Instant) -> Probe;
+    fn encode(
+        &self,
+        candidate: &Candidate,
+        input: ShareInput<'_>,
+    ) -> Result<Box<dyn EncodedShare>, ShareFailure>;
+
+    fn poll(
+        &self,
+        _identity: InstallationIdentity,
+        _operation_id: &str,
+        _deadline: Instant,
+    ) -> PolledStatus {
+        PolledStatus::Pending
+    }
+}
+
+/// Invoke the callback while holding the effective settings read/commit guard.
+/// Exactly one callback is required, including when effective state is unknown.
+pub(crate) trait SharePreference: Send + Sync {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveSharePreference>));
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct EffectiveSharePreference {
+    pub enabled: bool,
+}
+
+pub(crate) struct SettingsSharePreference(pub tauri::AppHandle);
+
+impl SharePreference for SettingsSharePreference {
+    fn with_effective(&self, check: &mut dyn FnMut(Option<EffectiveSharePreference>)) {
+        use tauri::Manager;
+
+        let store = self.0.state::<crate::settings::SettingsStore>();
+        if store
+            .with_share_preferences(|value| {
+                check(Some(EffectiveSharePreference {
+                    enabled: value.enabled,
+                }));
+                Ok(())
+            })
+            .is_err()
+        {
+            check(None);
+        }
+    }
+}

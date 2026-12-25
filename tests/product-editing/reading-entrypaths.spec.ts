@@ -13,13 +13,15 @@ async function ready(page: Page, id: string) {
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 async function atTop(page: Page, id: string) {
-  const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.qf-line-reading .cm-scroller';
+  const selector = id === 'other' ? '.qf-md-preview' : id === 'pdf' ? '.qf-pdf-scroll' : '.rw-source .cm-scroller';
+  if (id === 'html') await page.getByRole('button', { name: '文档大纲', exact: true }).click();
   // Observe beyond the initial ready frame to catch delayed restore/reflow writes.
   for (let i = 0; i < 6; i++) {
     const top = id === 'html' ? await page.frameLocator('.html-reader').locator('body').evaluate(() => scrollY)
       : await page.locator(selector).evaluate(node => node.scrollTop);
     expect(top, `sample ${i}`).toBeLessThanOrEqual(1);
-    if (['other', 'html', 'pdf'].includes(id)) await expect(page.getByRole('treeitem').first()).toHaveAttribute('aria-current', 'location');
+    if (id === 'html') await expect(page.locator('.floating-outline-list button').first()).toHaveAttribute('aria-current', 'location');
+    else if (['other', 'pdf'].includes(id)) await expect(page.locator('.floating-outline-rail span').first()).toHaveClass(/current/);
     await page.waitForTimeout(300);
   }
 }
@@ -48,7 +50,7 @@ for (const id of ['other', 'html', 'plain', 'code', 'pdf']) {
     await ready(page, 'md'); const link = page.locator('.qf-md-preview').getByRole('link', { name: 'Next', exact: true });
     await link.scrollIntoViewIfNeeded(); const sourceTop = await page.locator('.qf-md-preview').evaluate(node => node.scrollTop);
     await link.click(); await ready(page, id); await atTop(page, id);
-    await page.getByRole('button', { name: '返回来源：md.md（Alt+←）', exact: true }).click(); await ready(page, 'md');
+    await page.getByRole('button', { name: '返回来源：\u2068md.md\u2069（\u2068Alt+←\u2069）', exact: true }).click(); await ready(page, 'md');
     await expect.poll(() => page.locator('.qf-md-preview').evaluate((node, top) => Math.abs(node.scrollTop - top), sourceTop)).toBeLessThan(40);
   });
 }

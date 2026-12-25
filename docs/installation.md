@@ -2,9 +2,19 @@
 
 For the Windows 11 x64 candidate, see the [Windows installation guide](specs/windows/installation.md).
 
-QuickFile targets macOS 13+ on Apple Silicon. Use the current release's published
-DMG and verify its checksum. Local development builds may be ad-hoc signed;
-strict signature validation does not imply Developer ID notarization.
+QuickFile targets macOS 13+ on Apple Silicon. Download the
+[0.4.4 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg)
+and its [SHA-256 checksum](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg.sha256).
+Save both files in the same directory and run the command below. After it
+reports `OK`, quit QuickFile, open the DMG and drag QuickFile into Applications.
+Confirm replacement if you are upgrading.
+
+```sh
+shasum -a 256 -c QuickFile_0.4.4_aarch64.dmg.sha256
+```
+
+The published DMG is signed with Developer ID and notarized by Apple.
+Local development builds may be ad-hoc signed.
 
 ## Install from the command line
 
@@ -29,25 +39,30 @@ registration and election separately. Records and the app backup live under
 
 ## Drag installation
 
-Open the DMG, drag QuickFile into Applications, and launch it. QuickFile 0.4.0
-preserves your Finder defaults on first launch.
+Quit QuickFile, open the DMG, drag QuickFile into Applications, and launch it.
+QuickFile preserves your Finder defaults on first launch.
 
 ## Set a default application
 
-Open **QuickFile → Settings → File Associations**, choose an application for
+Open **QuickFile → Settings → File associations**, choose an application for
 the file type, and select **Apply**. Each row shows the scope and the app macOS
 currently uses. Some types require a separate macOS confirmation. For a
 read-only type or a special filename, Control-click the file in Finder and
 choose **Open With**.
 
-For `.html` and `.htm`, the File Associations panel offers **System** and
+For `.html` and `.htm`, the File associations panel offers **System** and
 **QuickFile**. Choose **QuickFile** and add folders to apply a per-file default
 to HTML in each folder and its subfolders. Allow the QuickFile background item
 in **System Settings → General → Login Items & Extensions** if macOS requests
 it. The item applies the rule to new HTML files while QuickFile is closed.
 Web URLs continue to use the default browser.
-File Associations shows the number of confirmed files during the first scan.
+File associations shows the number of confirmed files during the first scan.
 Application bundles and their contents are skipped.
+
+If macOS allows background access but the watcher fails to start, QuickFile
+tries to restart it and scans the saved folders once while the app is open.
+If the watcher stays unavailable, choose **Retry** to check for new files
+and try to resume automatic monitoring. Your folder choices stay in place.
 
 Choose **System** to restore the previous per-file choices or return files to
 the shared system default. Removing a folder also restores files covered only
@@ -105,23 +120,34 @@ really reaches QuickFile rather than treating a successful command as proof.
 Use the command-line installer if you need explicit registration and
 readback of the embedded Quick Look extension after replacing QuickFile.
 
-## Previewed files and the reading list
+## Quick Look previews in the sidebar
 
-Successful full-size previews handled by QuickFile record a small durable inbox without
-launching the main app. A running app updates its reading list automatically;
-a closed app merges pending records at its next launch. Current reader, existing
-entries and edits are preserved. The built-in PDF preview does not emit QuickFile
-events. See [preview history](preview-history.md) for bounds and failure cases.
+When QuickFile’s Quick Look extension displays a full-size preview, the file
+appears in **Recently opened**. If QuickFile isn’t running, the file appears
+the next time you launch it. Previewing a file already in the sidebar won’t
+change its position, pin status or edits. The built-in macOS PDF preview
+doesn’t add files. See [preview history](preview-history.md) for details.
 
-## First launch and updates in 0.4.0
+## First launch and updates
 
 On first launch QuickFile centers its resizable main window and fits it within
 the usable screen area. On later launches it restores the last normal window
 size and position. If the previous display is unavailable, the window opens
 within a connected display's work area.
 
-QuickFile checks stable GitHub Releases. Automatic download and installation
-during a normal quit are enabled by default when no preference has been saved.
-Turn this off in **Settings → General** to approve downloads manually. The
-published beta is a separate manual download. See [release status](release-status.md)
-for the stable updater and installed verification status.
+Users of versions 0.4.0 through 0.4.3 can update to 0.4.4 in the app.
+Open **Settings → General → Update connection** to choose
+**Follow system** (including any system proxy) or **Direct** for future
+update checks and downloads.
+
+- With automatic updates enabled (the default), QuickFile downloads and
+  verifies the update in the background, then offers to install it now or
+  during a normal quit.
+- Turn automatic updates off in **Settings → General** to read the release
+  notes before choosing **Download Update**.
+- Choose **Remind Me Later** for a 24-hour reminder or **Skip This Version**
+  to dismiss the release. A manual update check shows skipped versions again.
+
+**Share with (Beta)** defaults to off. Upgrading preserves a previously saved
+choice. See the [0.4.4 release notes](specs/0.4.4/release-notes.md)
+and [release status](release-status.md) for changes and verification results.

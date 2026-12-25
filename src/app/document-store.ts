@@ -32,12 +32,15 @@ export interface DocumentState {
 }
 
 type LoadStamp = Readonly<{ documentId: DocumentId; generation: number }>;
+export type SidebarOnReady = 'promote' | 'reveal';
 export type DocumentAction =
   | Readonly<{ type: 'PREVIEW_RECEIVED'; eventId: string; document?: RegisteredDocument; at: number }>
   | Readonly<{ type: 'PREVIEW_ACKED'; eventId: string }>
-  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean }>
+  | Readonly<{ type: 'REGISTER_BATCH'; batch: RegistrationBatch; at: number; activate?: boolean; sidebarOnReady?: SidebarOnReady }>
   | Readonly<{type:'RESTORE_REGISTRATION_FAILED';documentId:string;error:ReaderError}>
-  | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number }>
+  | Readonly<{ type: 'RESTORE_FINISHED'; error: ReaderError }>
+  | Readonly<{ type: 'ACTIVATE'; documentId: DocumentId; at: number; sidebarOnReady?: SidebarOnReady }>
+  | (LoadStamp & Readonly<{ type: 'PROMOTE_READING' }>)
   | Readonly<{ type: 'NAVIGATE_ADJACENT'; direction: 'previous' | 'next'; at: number }>
   | Readonly<{ type: 'MOVE_DOCUMENT'; documentId: DocumentId; targetGroup: ReadingGroup; beforeId: DocumentId | null; at: number }>
   | Readonly<{ type: 'TOGGLE_PIN'; documentId: DocumentId; at: number }>
@@ -67,6 +70,12 @@ function freezeEntry(entry: DocumentEntry): DocumentEntry {
   });
 }
 
+function layoutForDocuments(layout: LayoutState, count: number): LayoutState {
+  return layout.sidebarAutoExpand && count > 1
+    ? Object.freeze({ ...layout, sidebarVisible: true, sidebarAutoExpand: false })
+    : layout;
+}
+
 export function createDocumentState(
   documents: readonly DocumentEntry[] = [], activeDocumentId: DocumentId | null = null,
   layout: LayoutState = defaultLayout(), order?: ReadingOrder,
@@ -84,7 +93,8 @@ export function createDocumentState(
     status: entry.lastError ? 'error' : 'idle', reloadError: null, fileMissing: isMissingFileError(entry.lastError) }))),
     activeDocumentId, generation: 0, pending: null,
     activationOrder: documents.reduce((order, entry) => Math.max(order, entry.lastActivatedOrder), 0),
-    pinOrder: documents.reduce((order, entry) => Math.max(order, entry.pinOrder ?? 0), 0), layout: Object.freeze({ ...layout }),
+    pinOrder: documents.reduce((order, entry) => Math.max(order, entry.pinOrder ?? 0), 0),
+    layout: layoutForDocuments(Object.freeze({ ...layout }), documents.length),
   });
 }
 
@@ -202,7 +212,6 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
     case 'REGISTER_BATCH': {
       if (!action.batch.successes.length) return state;
       const documents = [...state.documents];
-      const readingIds = [...state.order.readingIds];
       const indexes = new Map(documentIndex(state.documents));
       const newIds: string[] = [];
       let activationOrder = state.activationOrder;
@@ -231,11 +240,29 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
       }
       documentIndexes.set(documents, indexes);
       const registered = replace(state, { activationOrder, addedSequence,
-        order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...newIds.reverse(), ...readingIds] } : undefined }, documents);
+        layout: layoutForDocuments(state.layout, documents.length),
+        // Registration also covers Quick Look, background segments and superseded opens.
+        order: newIds.length ? { pinnedIds: state.order.pinnedIds, readingIds: [...state.order.readingIds, ...newIds] } : undefined }, documents);
       return action.activate === false ? registered : activate(registered, lastId, action.at);
     }
     case 'RESTORE_REGISTRATION_FAILED':return updateEntry(state,action.documentId,item=>item.registrationPending?({...item,registrationPending:false,status:'error',lastError:action.error,fileMissing:isMissingFileError(action.error)}):item);
+    case 'RESTORE_FINISHED': {
+      // Settle an interrupted suffix in one render, retaining all published owners.
+      if (!state.documents.some(entry => entry.registrationPending)) return state;
+      const documents = state.documents.map(entry => !entry.registrationPending ? entry : freezeEntry({
+        ...entry, registrationPending: false, status: 'error', lastError: action.error, reloadError: null,
+      }));
+      documentIndexes.set(documents, documentIndex(state.documents));
+      return replace(state, {}, documents);
+    }
     case 'ACTIVATE': return activate(state, action.documentId, action.at);
+    case 'PROMOTE_READING': {
+      if (!isCurrent(state, action) || state.pending) return state;
+      const entry = documentEntry(state, action.documentId);
+      const { pinnedIds, readingIds } = state.order;
+      if (entry?.status !== 'ready' || entry.group !== 'reading' || readingIds[0] === entry.id) return state;
+      return replace(state, { order: { pinnedIds, readingIds: [entry.id, ...readingIds.filter(id => id !== entry.id)] } });
+    }
     case 'NAVIGATE_ADJACENT': {
       const ids = displayedDocumentIds(state);
       const current = state.activeDocumentId === null ? -1 : (orderIndex(state.order).positions.get(state.activeDocumentId) ?? -1);
@@ -271,7 +298,16 @@ export function reduceDocumentState(state: DocumentState, action: DocumentAction
     }
     case 'LOAD_READY':
     case 'LOAD_FAILED': {
-      if (!isCurrent(state, action) || state.pending?.generation !== action.generation) return state;
+      if (!isCurrent(state, action)) return state;
+      if (!state.pending) {
+        // The preview host can recover a failed open from the current buffer.
+        // This says nothing about whether the file is still available on disk.
+        const entry = documentEntry(state, action.documentId);
+        if (action.type !== 'LOAD_READY' || entry?.status !== 'error' || !entry.fileRef ||
+          (entry.kind !== 'html' && entry.kind !== 'markdown')) return state;
+        return updateEntry(state, entry.id, item => ({ ...item, status: 'ready', lastError: null }));
+      }
+      if (state.pending.generation !== action.generation) return state;
       const reload = state.pending.mode === 'reload';
       const updated = updateEntry(state, action.documentId, entry => action.type === 'LOAD_READY'
         ? { ...entry, status: 'ready', lastError: null, reloadError: null, fileMissing: false }

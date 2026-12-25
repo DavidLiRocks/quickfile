@@ -1,13 +1,15 @@
+import { PDF_MAX_ZOOM as MAX_ZOOM, PDF_MIN_ZOOM as MIN_ZOOM, type PdfZoom } from '../../domain/document';
+export { MAX_ZOOM, MIN_ZOOM, type PdfZoom };
+
 /** Geometry is kept for every page; expensive layers are kept only in the window. */
 export interface PageSize { readonly width: number; readonly height: number }
 export interface PageAnchor { readonly page: number; readonly pageRatio: number }
-export type PdfZoom = Readonly<{ mode: 'fit-width' }> | Readonly<{ mode: 'fixed'; value: number }>;
 export const PAGE_GAP = 16;
 export const CSS_UNITS = 96 / 72;
-export const MIN_ZOOM = 0.5, MAX_ZOOM = 2;
 export const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
 export function normalizeZoom(zoom: PdfZoom): PdfZoom {
-  return zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, MIN_ZOOM, MAX_ZOOM) } : { mode: 'fit-width' };
+  return zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, MIN_ZOOM, MAX_ZOOM) }
+    : { mode: zoom.mode === 'fit-page' ? 'fit-page' : 'fit-width' };
 }
 export function validPageInput(value: string, count: number): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
@@ -22,6 +24,7 @@ export class PageIndex {
   private scales: number[] = [];
   private widths: number[] = [];
   private availableWidth = 1;
+  private availableHeight = 1;
   private zoom: PdfZoom = { mode: 'fit-width' };
   totalHeight = 0;
   maxWidth = 0;
@@ -29,7 +32,8 @@ export class PageIndex {
     if (!Number.isInteger(count) || count < 1 || count > 1000) throw new RangeError('PDF page count');
     this.assertSize(estimate); this.sizes = Array.from({ length: count }, () => ({ ...estimate })); this.rebuild();
   }
-  layout(availableWidth: number, zoom: PdfZoom): void {
+  layout(availableWidth: number, zoom: PdfZoom, availableHeight = availableWidth): void {
+    this.availableHeight = Math.max(1, availableHeight);
     this.availableWidth = Math.max(1, availableWidth); this.zoom = normalizeZoom(zoom); this.rebuild();
   }
   measure(page: number, size: PageSize): boolean {
@@ -39,6 +43,7 @@ export class PageIndex {
   }
   top(page: number): number { return this.tops[this.offset(page)]; }
   height(page: number): number { return this.heights[this.offset(page)]; }
+  get fittedPageHeight(): number { return this.availableHeight + 2 * this.outerPadding; }
   width(page: number): number { return this.widths[this.offset(page)]; }
   scale(page: number): number { return this.scales[this.offset(page)]; }
   anchor(scrollTop: number): PageAnchor {
@@ -64,12 +69,16 @@ export class PageIndex {
   }
   private rebuild(): void {
     let top = this.outerPadding; this.maxWidth = 0;
+    // Each fitted page owns one viewport, including landscape and mixed-size pages.
+    const slot = this.zoom.mode === 'fit-page' ? this.fittedPageHeight : 0;
     for (let i = 0; i < this.count; i++) {
-      const scale = this.zoom.mode === 'fixed' ? this.zoom.value * CSS_UNITS : this.availableWidth / this.sizes[i].width;
+      const scale = this.zoom.mode === 'fixed' ? this.zoom.value * CSS_UNITS
+        : Math.min(this.availableWidth / this.sizes[i].width, slot ? this.availableHeight / this.sizes[i].height : Infinity);
       this.scales[i] = scale; this.widths[i] = this.sizes[i].width * scale; this.heights[i] = this.sizes[i].height * scale;
-      this.tops[i] = top; top += this.heights[i] + PAGE_GAP; this.maxWidth = Math.max(this.maxWidth, this.widths[i]);
+      this.tops[i] = slot ? i * slot + (slot - this.heights[i]) / 2 : top;
+      top += this.heights[i] + PAGE_GAP; this.maxWidth = Math.max(this.maxWidth, this.widths[i]);
     }
-    this.totalHeight = top + this.outerPadding - PAGE_GAP;
+    this.totalHeight = slot ? slot * this.count : top + this.outerPadding - PAGE_GAP;
   }
 }
 
@@ -134,8 +143,12 @@ export class PageScheduler {
       slot.controller.signal.throwIfAborted(); slot.status = 'ready';
       for (const waiter of slot.waiters.splice(0)) waiter.resolve();
     }).catch(error => {
-      slot.status = 'failed'; slot.error = error;
-      for (const waiter of slot.waiters.splice(0)) waiter.reject(error);
+      // Only eviction can be retried by waitForPage. Retrying an AbortError
+      // cached on a live failed slot would starve timers in a microtask loop.
+      slot.status = 'failed';
+      slot.error = !slot.controller.signal.aborted && error instanceof Error && error.name === 'AbortError'
+        ? new Error('PDF_PAGE_INTERRUPTED', { cause: error }) : error;
+      for (const waiter of slot.waiters.splice(0)) waiter.reject(slot.error);
     }).finally(() => { this.active = undefined; this.pump(); });
   }
 }

@@ -80,6 +80,9 @@ export class DiagramViewer {
   setImage(image: HTMLImageElement): void {
     if (this.disposed) return;
     this.image = image; image.className = 'qf-diagram-image'; image.alt = this.label;
+    // Limit downscaling in the reading column (15px labels stay near 12px).
+    // The modal has independent zoom controls.
+    image.style.setProperty('--diagram-min-width', `${image.naturalWidth * .8}px`);
     this.element.style.minHeight = ''; this.surface.style.minHeight = '';
     if (this.replaceModalImage) this.replaceModalImage(image); else this.surface.replaceChildren(image);
     this.refresh(); this.options.layoutChanged();
@@ -174,17 +177,21 @@ export class DiagramViewer {
       if (!sourceMode && fitMode) fit();
     });
     const close = this.button(this.i18n.message('diagram.close'), 'remove', () => cleanup()); close.className = 'qf-diagram-modal-close';
-    const zoomOut = this.button(this.i18n.message('diagram.zoomOut'), 'minus', () => scale(currentScale * 100 / 1.2));
-    const zoomIn = this.button(this.i18n.message('diagram.zoomIn'), 'plus', () => scale(currentScale * 100 * 1.2));
+    const zoomOut = this.button(this.i18n.message('diagram.zoomOut'), 'zoom-out', () => scale(currentScale * 100 / 1.2));
+    const zoomIn = this.button(this.i18n.message('diagram.zoomIn'), 'zoom-in', () => scale(currentScale * 100 * 1.2));
     this.relabelModal = () => {
       dialog.dir = this.i18n.snapshot().direction;
       dialog.setAttribute('aria-label', this.i18n.message('diagram.controls', { diagram: this.label, action: this.i18n.message('diagram.expand') }));
       range.setAttribute('aria-label', this.i18n.message('diagram.zoomPercent')); viewport.setAttribute('aria-label', this.i18n.message('diagram.viewport')); viewport.setAttribute('aria-description', this.i18n.message('diagram.help'));
       this.buttonIcon(fitButton, 'fit', this.i18n.message('diagram.fit')); this.buttonIcon(close, 'remove', this.i18n.message('diagram.close'));
-      this.buttonIcon(zoomOut, 'minus', this.i18n.message('diagram.zoomOut')); this.buttonIcon(zoomIn, 'plus', this.i18n.message('diagram.zoomIn'));
+      this.buttonIcon(zoomOut, 'zoom-out', this.i18n.message('diagram.zoomOut')); this.buttonIcon(zoomIn, 'zoom-in', this.i18n.message('diagram.zoomIn'));
       this.buttonIcon(sourceButton, sourceMode ? 'diagram' : 'source', this.i18n.message(sourceMode ? 'diagram.rendered' : 'diagram.source')); applyScale(currentScale);
     };
-    controls.append(zoomOut, zoomLabel, zoomIn, fitButton, sourceButton, close); viewport.append(source); dialog.append(controls, viewport);
+    const zoomControls = this.doc.createElement('div'); zoomControls.className = 'qf-diagram-zoom-controls';
+    zoomControls.append(zoomOut, zoomLabel, zoomIn);
+    const modalActions = this.doc.createElement('div'); modalActions.className = 'qf-diagram-modal-actions';
+    modalActions.append(fitButton, sourceButton, close);
+    controls.append(zoomControls, modalActions); viewport.append(source); dialog.append(controls, viewport);
     // Moving the same image preserves a single SVG decoded-node reservation.
     if (!this.options.reserveModal(countDomNodes(dialog) + 1)) {
       this.status.textContent = this.i18n.message('error.diagram_document_node_limit'); return;

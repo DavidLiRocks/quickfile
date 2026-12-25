@@ -198,11 +198,11 @@ describe('Additional real-file product isolation and reload acceptance', () => {
       const batch = await invoke('native_test_register', { paths: [pdf, html] }); const [pdfId, htmlId] = batch.successes.map(row => row.document.id);
       await htmlReady(htmlId); await outlineOpen(); await (await outlineItem('Reload end')).click();
       const before = await captureHtml(htmlId);
-      await writeFile(html, htmlBody('HTML reload changed')); await (await button('重新加载')).click(); await htmlReady();
+      await writeFile(html, htmlBody('HTML reload changed')); await browser.keys(['Meta', 'r']); await htmlReady();
       await browser.waitUntil(async () => (await frameStructure()).text.includes('HTML reload changed'), { timeout: 20000 });
       assert.match((await frameStructure()).text, /HTML reload changed/);
       const after = await captureHtml(htmlId); assert.ok(after.anchor.fallbackRatio > 0, 'Successful HTML reload must retain a non-top position');
-      await writeFile(html, Buffer.from([0xff, 0xfe, 0xff])); await (await button('重新加载')).click();
+      await writeFile(html, Buffer.from([0xff, 0xfe, 0xff])); await browser.keys(['Meta', 'r']);
       await browser.$('.document-error').waitForDisplayed({ timeout: 20000 });
       assert.match((await frameStructure()).text, /HTML reload changed/, 'Parse failure must preserve the previous actual frame');
       await writeFile(html, htmlBody('HTML reload recovered')); await (await button('重试')).click(); await htmlReady();
@@ -214,11 +214,11 @@ describe('Additional real-file product isolation and reload acceptance', () => {
       // Whitespace after EOF changes actual disk bytes while retaining a valid document.
       const modifiedPdf = Buffer.concat([pdfOriginal, Buffer.from('\n% acceptance external modification\n')]);
       await writeFile(pdf, modifiedPdf);
-      await (await button('重新加载')).click();
+      await browser.keys(['Meta', 'r']);
       await browser.waitUntil(() => browser.execute(() => !!document.querySelector('[data-page="1"][data-state="ready"] canvas')
         && document.querySelector('.load-status')?.hidden && document.querySelector('.document-error')?.hidden), { timeout: 30000 });
       assert.equal(await browser.$('[aria-label="PDF 缩放"]').getValue(), '1.5');
-      await writeFile(pdf, Buffer.from('%PDF-1.7\nnot a readable PDF')); await (await button('重新加载')).click();
+      await writeFile(pdf, Buffer.from('%PDF-1.7\nnot a readable PDF')); await browser.keys(['Meta', 'r']);
       await browser.$('.document-error').waitForDisplayed({ timeout: 30000 });
       assert.equal(await browser.$('[data-page="1"][data-state="ready"] canvas').isExisting(), true, 'Failed PDF parse must retain the prior ready canvas');
       assert.equal(await browser.$('[aria-label="PDF 缩放"]').getValue(), '1.5');

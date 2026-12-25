@@ -1,9 +1,10 @@
 //! Main-window settings adapter and native environment. No external processes.
 use crate::{contracts03::*, settings::SettingsStore};
+use crate::settings::share_preferences::{invalid_request, SharePreferencesV1, WriteSharePreferencesRequest};
 #[cfg(target_os = "macos")]
 use crate::settings::update_preferences::{UpdatePreferencesV1, WriteUpdatePreferencesRequest};
 use tauri::Manager;
-fn error(code: &str, operation: &str) -> ContractError {
+pub(crate) fn error(code: &str, operation: &str) -> ContractError {
     ContractError {
         code: code.into(),
         scope: Scope::Session,
@@ -177,6 +178,9 @@ pub async fn write_app_settings(
         if let Some(menu) = app.try_state::<NativeMenuLabels>() {
             menu.update(&effective_locale(&value));
         }
+        if let Some(menu) = app.try_state::<crate::editor_menu::EditorMenus>() {
+            menu.update_locale(&effective_locale(&value));
+        }
         Ok(value)
     })
     .await
@@ -196,6 +200,7 @@ pub async fn read_update_preferences(
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub async fn write_update_preferences(
+    future_for: Option<String>,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     request: serde_json::Value,
@@ -203,9 +208,36 @@ pub async fn write_update_preferences(
     main_only(&window)?;
     let request: WriteUpdatePreferencesRequest = serde_json::from_value(request)
         .map_err(|_| error("IPC_PAYLOAD_INVALID", "update-preferences-write"))?;
-    tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request))
+    tauri::async_runtime::spawn_blocking(move || crate::updater::Service::preferences(&app, request, future_for))
         .await
         .map_err(|_| error("SETTINGS_UNCERTAIN", "update-preferences-write"))?
+}
+#[tauri::command]
+pub async fn read_share_preferences(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<SharePreferencesV1, ContractError> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SettingsStore>().read_share_preferences()
+    })
+    .await
+    .map_err(|_| error("SETTINGS_READ_FAILED", "share-preferences-read"))?
+}
+#[tauri::command]
+pub async fn write_share_preferences(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    request: serde_json::Value,
+) -> Result<SharePreferencesV1, ContractError> {
+    main_only(&window)?;
+    let request: WriteSharePreferencesRequest = serde_json::from_value(request)
+        .map_err(|_| invalid_request())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<SettingsStore>().write_share_preferences(request)
+    })
+    .await
+    .map_err(|_| error("SETTINGS_UNCERTAIN", "share-preferences-write"))?
 }
 #[tauri::command]
 pub fn get_system_languages(window: tauri::WebviewWindow) -> Result<Vec<String>, ContractError> {
@@ -215,16 +247,16 @@ pub fn get_system_languages(window: tauri::WebviewWindow) -> Result<Vec<String>,
 #[tauri::command]
 pub fn show_main_window(
     window: tauri::WebviewWindow,
-    theme: Option<String>,
-) -> Result<(), ContractError> {
+    theme: Option<Theme>,
+) -> Result<Option<String>, ContractError> {
     main_only(&window)?;
-    let theme = match theme.as_deref() {
-        None => None,
-        Some("light") => Some(tauri::Theme::Light),
-        Some("dark") => Some(tauri::Theme::Dark),
-        _ => return Err(error("IPC_PAYLOAD_INVALID", "show-window")),
-    };
-    if theme.is_some() {
+    // A focus-only request omits the preference. Auto explicitly releases any override.
+    if let Some(theme) = theme {
+        let theme = match theme {
+            Theme::Auto => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        };
         window
             .set_theme(theme)
             .map_err(|_| error("WINDOW_FAILED", "show-window"))?;
@@ -233,5 +265,12 @@ pub fn show_main_window(
         .show()
         .and_then(|_| window.unminimize())
         .and_then(|_| window.set_focus())
-        .map_err(|_| error("WINDOW_FAILED", "show-window"))
+        .map_err(|_| error("WINDOW_FAILED", "show-window"))?;
+    // The main title bar can abbreviate this user's home without granting
+    // the webview general access to the path resolver.
+    Ok(window
+        .path()
+        .home_dir()
+        .ok()
+        .and_then(|path| path.into_os_string().into_string().ok()))
 }

@@ -1,10 +1,9 @@
 import type { EditorSelection } from '@codemirror/state';
 import type { DocumentState } from './document-store';
-import type { ViewState } from '../domain/document';
+import { isSourceOnly, type ViewState } from '../domain/document';
 import type { DesktopClient } from '../native/desktop-client';
 import { FullscreenCoordinator, type FullscreenTarget, type ReaderFullscreenStatus } from './fullscreen-coordinator';
 import type { ProductReader } from './product-reader';
-import './product-reader.css';
 
 interface Snapshot {
   focus: HTMLElement | null;
@@ -28,8 +27,29 @@ export function createReadingFullscreen(options: {
     if (!entry || entry.kind !== 'pdf' && (!buffers || !buffers.has(id))) return null;
     return { documentId: id, generation: state.generation, bufferRevision: entry.kind === 'pdf' ? null : buffers!.get(id).revision };
   };
+  let nativeFullscreen = false;
+  let pendingFocus: AbortController | undefined;
   return new FullscreenCoordinator({ client: options.client,
-    onState: options.onState, onError: options.onError,
+    onError: options.onError,
+    onState(status) {
+      options.onState(status);
+      // The green button and window shortcut leave the workspace layout intact.
+      // Focus Mode has its own activation, including inside an existing fullscreen window.
+      if (!status.actual || status.desired || status.target) pendingFocus?.abort();
+      if (!status.confirmed || status.actual === nativeFullscreen) return;
+      nativeFullscreen = status.actual === true;
+      if (!nativeFullscreen || status.desired || status.target) return;
+      const { activeDocumentId, generation } = options.state();
+      if (!activeDocumentId) return;
+      const focus = document.activeElement;
+      const request = new AbortController();
+      pendingFocus = request;
+      void options.reader.waitReady(request.signal).then(() => {
+        if (!request.signal.aborted && focus === document.activeElement && options.reader.isInteractive(activeDocumentId, generation)) {
+          options.reader.editing?.workspace.focusDocument();
+        }
+      }, () => { /* A failed or superseded load has no document to focus. */ });
+    },
     workspace: {
       current,
       capture() {
@@ -37,7 +57,10 @@ export function createReadingFullscreen(options: {
         return { focus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
           selection: editor?.mounted ? editor.view.state.selection : undefined, view: options.reader.capture() };
       },
-      showPreviewOnly() { shell().classList.add('reader-fullscreen'); },
+      showPreviewOnly() {
+        shell().classList.add('reader-fullscreen');
+        options.reader.editing?.workspace.setFullscreenPreview(true);
+      },
       async ensurePreview(expected, signal) {
         options.root.getBoundingClientRect(); signal.throwIfAborted(); await options.reader.waitReady(signal);
         const target = current();
@@ -46,15 +69,17 @@ export function createReadingFullscreen(options: {
       },
       activate() {
         shell().classList.add('reader-fullscreen');
-        const preview = options.reader.editing?.workspace.previewRoot;
-        if (preview) { preview.tabIndex = -1; preview.focus({ preventScroll: true }); }
+        options.reader.editing?.workspace.focusDocument();
       },
       captureAnchor() { return options.reader.capture(); },
       async restore(snapshot, { sameDocument, anchor, target }) {
-        shell().classList.remove('reader-fullscreen'); options.root.getBoundingClientRect();
+        shell().classList.remove('reader-fullscreen');
+        options.reader.editing?.workspace.setFullscreenPreview(false);
+        options.root.getBoundingClientRect();
         if (!sameDocument || current()?.documentId !== target.documentId) return;
         const editor = options.reader.editing?.workspace.editor;
-        if (editor?.mounted && editor.documentId === target.documentId) {
+        // A source-only editor stayed visible; keep its live cursor and scroll.
+        if (editor?.mounted && editor.documentId === target.documentId && !(snapshot.view && isSourceOnly(snapshot.view.kind))) {
           if (snapshot.selection && snapshot.selection.ranges.every(range => range.to <= editor.view.state.doc.length)) editor.view.dispatch({ selection: snapshot.selection });
           const view = anchor ?? snapshot.view;
           if (view && 'sourceLine' in view) editor.sourceViewport.scrollTo(editor.sourceViewport.lineToY(view.sourceLine + view.sourceLineRatio), view.sourceX);

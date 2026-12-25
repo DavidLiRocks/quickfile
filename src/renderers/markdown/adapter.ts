@@ -11,7 +11,9 @@ import { abortError, clamp, type MeasuredBlock, type ParsedMarkdown } from './mo
 import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
+import '../../settings/theme.css';
 import './markdown.css';
+import './typography.css';
 import 'katex/dist/katex.min.css';
 import { interaction } from '../../ui/layout';
 import type { PreviewStamp } from '../../formatters/contracts';
@@ -24,6 +26,18 @@ export { MarkdownParseResultCache } from './parse-result-cache';
 type MarkdownState = Extract<ViewState, { kind: 'markdown' }>;
 type Cleanup = () => void | Promise<void>;
 const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+const selectionName = 'qf-markdown-selection';
+
+// WebKit scans even long paragraphs that already have spaces at every
+// script boundary. Limit the shortcut to printable ASCII, basic Han and 、。
+// Check the flattened text so boundaries across inline markup count too.
+const safeAutospaceText = /^[\u0020-\u007e\u4e00-\u9fff\u3001\u3002]*$/u;
+const autospaceBoundary = /[!-~][^\u0020-\u007e]|[^\u0020-\u007e][!-~]/u;
+function canDisableAutomaticSpacing(paragraph: Element): boolean {
+  const text = paragraph.textContent;
+  return text !== null && text.length >= 256 && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
+    && !paragraph.querySelector(':not(strong, em, a, del, s, mark, code)');
+}
 
 export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private context?: RenderContext;
@@ -45,6 +59,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private source?: HTMLElement;
   private preview?: HTMLElement;
   private content?: HTMLElement;
+  private selectionHighlight?: Highlight;
   private sourceText?: HTMLPreElement;
   private gutter?: HTMLElement;
   private syncInput?: HTMLInputElement;
@@ -129,7 +144,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   setInteractive(enabled: boolean): void {
     this.interactive = enabled;
     // The source editor owns its position; only react to later user input/layout.
-    if (!enabled) { this.cancelNavigation(); this.searchTarget?.clear(); }
+    if (!enabled) { this.cancelNavigation(); this.searchTarget?.clear(); this.clearSelectionHighlight(); }
   }
   private async parse(bytes: ArrayBuffer): Promise<void> {
     this.parser = (this.options.createParser ?? createMarkdownWorkerParser)();
@@ -184,6 +199,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
           FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
           FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
         });
+        // Keep native table layout and scroll only its viewport, including for raw HTML.
+        for (const table of fragment.querySelectorAll('table')) {
+          const viewport = element('div', 'qf-md-table-scroll');
+          table.replaceWith(viewport);
+          viewport.append(table);
+        }
         // Author HTML never receives this policy. Only the worker's KaTeX output
         // for an opaque parser-owned slot may retain math layout styles/MathML.
         for (const slot of fragment.querySelectorAll<HTMLElement>('[data-qf-math]')) {
@@ -198,8 +219,16 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
       this.mountedNodes += count;
-      // A single huge list/table is still chunked: detach children before attaching
-      // each node so one top-level token cannot bypass the per-frame mount budget.
+      const paragraph = fragment.firstElementChild;
+      if (paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph)) {
+        paragraph.setAttribute('data-qf-spaced', '');
+      }
+      if (batch + count < 600) {
+        content.appendChild(fragment); batch += count;
+        continue;
+      }
+      // Large lists/tables can span multiple batches. Preserve the node
+      // budget even when the entire input is one top-level token.
       const stack: { parent: Node; children: Node[]; index: number }[] = [{ parent: content, children: Array.from(fragment.childNodes), index: 0 }];
       while (stack.length) {
         const current = stack.at(-1)!;
@@ -279,6 +308,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
 
   dispose(): Promise<void> {
     if (this.disposal) return this.disposal;
+    this.clearSelectionHighlight();
     this.searchTarget?.clear(); this.searchTarget = undefined;
     this.disposed = true;
     const cleanups = this.cleanup.splice(0);
@@ -339,7 +369,49 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     const guarded: EventListener = event => { if (this.alive()) listener(event); };
     target.addEventListener(type, guarded, options); this.cleanup.push(() => target.removeEventListener(type, guarded, options));
   }
+  private clearSelectionHighlight(): void {
+    if (!this.selectionHighlight) return;
+    const registry = this.content!.ownerDocument.defaultView?.CSS?.highlights;
+    // A replacement preview can already own the document-wide name.
+    if (registry?.get(selectionName) === this.selectionHighlight) registry.delete(selectionName);
+    this.selectionHighlight = undefined;
+    this.content!.classList.remove(selectionName);
+  }
+  private paintSelection(): void {
+    const content = this.content!, selection = content.ownerDocument.getSelection();
+    if (!this.interactive || !selection || selection.isCollapsed || selection.rangeCount !== 1 ||
+        !content.contains(selection.anchorNode) || !content.contains(selection.focusNode)) {
+      this.clearSelectionHighlight();
+      return;
+    }
+    // One range follows line wrapping even in long documents. Leave the real
+    // selection intact for copying, keyboard extension and sharing.
+    const win = content.ownerDocument.defaultView!;
+    try {
+      const highlight = new win.Highlight(selection.getRangeAt(0).cloneRange());
+      win.CSS.highlights.set(selectionName, highlight);
+      this.selectionHighlight = highlight;
+      content.classList.add(selectionName);
+    } catch {
+      this.clearSelectionHighlight();
+    }
+  }
   private installEvents(): void {
+    const content = this.content!, doc = content.ownerDocument;
+    const win = doc.defaultView;
+    if (win?.CSS?.highlights && typeof win.Highlight === 'function' && win.CSS.supports(`selector(::highlight(${selectionName}))`)) {
+      this.listen(doc, 'selectionchange', () => this.paintSelection());
+    }
+    // WebKit and Chromium target body for document-wide Select All, including
+    // native menu commands. Drag selections and editable fields target their own nodes.
+    this.listen(doc, 'selectstart', event => {
+      if (event.target !== doc.body || event.defaultPrevented || !this.interactive ||
+          doc.querySelector('dialog[open]') || content.closest('[inert]') || !content.getClientRects().length) return;
+      const selection = doc.getSelection();
+      if (!selection) return;
+      event.preventDefault();
+      selection.selectAllChildren(this.sourceText && this.source?.contains(doc.activeElement) ? this.sourceText : content);
+    });
     for (const pane of ['source', 'preview'] as const) {
       const node = this[pane]; if (!node) continue;
       // Settle any previous reflow before the new input's default scroll action.
@@ -448,6 +520,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private rememberPosition(): void { this.layoutAnchor.remember(this.map, this.sourceGeometry().scrollTop, this.preview!.scrollTop); }
   private reconcileLayout(): void {
     if (!this.preview || (!this.needMeasure && this.layoutSize === this.sizeSignature())) return;
+    const revealingPreview = this.previewOnly && !this.map.previewHeight && this.preview.clientHeight > 0;
     this.measure();
     this.scroll.driver = this.readingPane();
     if (this.applyNavigation()) { this.needSync = false; this.rememberPosition(); return; }
@@ -457,7 +530,11 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     // CodeMirror preserves its logical reading anchor while its virtual geometry
     // settles. Never replace that authoritative source position with old pixels.
     if (saved && this.previewOnly) {
-      if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
+      if (revealingPreview && this.scroll.enabled && !this.sourceVisible()) {
+        // The old preview had no geometry. Map the last visible source line with the new layout.
+        const line = this.state.sourceLine + this.state.sourceLineRatio;
+        this.write('preview', line === 0 ? 0 : this.map.sourceToPreview(this.lineY(line)));
+      } else if (this.scroll.driver === 'preview') this.write('preview', saved.previewY);
     } else if (saved) { this.write('source', saved.sourceY); this.write('preview', saved.previewY); }
     if (this.scroll.enabled) this.synchronize();
     this.needSync = false; this.rememberPosition();

@@ -27,19 +27,23 @@ export interface HtmlAdapterOptions {
   onCurrentHeading?: (id: string | null) => void;
   bridgeTimeoutMs?: number;
 }
-export interface HtmlWebPageLease { readonly url: string; dispose(): Promise<void> }
+export interface HtmlWebPageLease { readonly url: string; print?(snapshot: string): Promise<void>; dispose(): Promise<void> }
 export interface HtmlWebPageService {
-  /** The trusted host may pass extracted scripts as UTF-8 sources. In the HTML,
+  /** Interactive previews allow handler attributes and HTTPS subresources.
+   * The trusted host may pass extracted scripts as UTF-8 sources. In the HTML,
    * reference each as `__qf_inline_<zero-based index>.js` relative to the page.
-   * The HTML and script sources share the native 5 MiB budget. */
-  create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[], allowEventHandlers?: boolean): Promise<HtmlWebPageLease>;
+   * The HTML and script sources share the native HTML preview budget. */
+  create(document: ResourceAuthority, html: string, inlineScripts?: readonly string[], interactive?: boolean): Promise<HtmlWebPageLease>;
 }
-export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'>): HtmlWebPageService {
-  return { async create(document, html, inlineScripts, allowEventHandlers) {
-    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html, inlineScripts, allowEventHandlers);
+export function createNativeHtmlWebPageService(client: Pick<NativeClient, 'createHtmlPreview' | 'closeHtmlPreview'> & Partial<Pick<NativeClient, 'printHtmlPreview'>>): HtmlWebPageService {
+  return { async create(document, html, inlineScripts, interactive) {
+    const id = await client.createHtmlPreview(resourceAuthorityToken(document), html, inlineScripts, interactive);
     // The URL contains only a revocable preview ID, never a native read/resource token.
     const origin = /Windows|Android/.test(navigator.userAgent) ? 'http://qf-html.localhost' : 'qf-html://localhost';
-    return { url: `${origin}/${id}/__document__.html`, dispose: () => client.closeHtmlPreview(id) };
+    const printSnapshot = client.printHtmlPreview;
+    const print = interactive && printSnapshot && /Macintosh/.test(navigator.userAgent)
+      ? (snapshot: string) => printSnapshot(id, snapshot) : undefined;
+    return { url: `${origin}/${id}/__document__.html`, print, dispose: () => client.closeHtmlPreview(id) };
   } };
 }
 /** Adapts the actual landed client names; uses bounded binary resource ranges only.

@@ -1,10 +1,19 @@
 import { invoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
+import type { DocumentKind } from '../domain/document';
+import { LIMITS, textReadLimit } from '../domain/limits';
 import type { ReaderError } from '../domain/errors';
 import { nativeFailure, normalizeNativeRead } from './client';
 import { createActiveDocumentClient } from './active-document-client';
 
 export type TextInvoke = <T>(command: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<T>;
 export interface DocumentBinding { readonly documentId: string; readonly registrationId: string }
+export interface HtmlPage {
+  readonly sizeBytes: number;
+  readonly pageCount: number;
+  readonly revision: string;
+  readonly text: string;
+}
+export interface DocumentHistoryVersion { readonly version: number; readonly savedAtMs: number; readonly byteLength: number }
 export interface DiskVersion { readonly size: number; readonly modifiedNs: string; readonly sha256: string }
 export interface TextReadLease {
   readonly documentId: string;
@@ -34,8 +43,7 @@ export type SaveResult = SaveIdentity & (
   | Readonly<{ status: 'aborted' | 'unknown' | 'unconfirmed' }>
 );
 
-const MAX_CHUNK = 1024 * 1024;
-const MAX_TEXT = 5 * MAX_CHUNK;
+const MAX_CHUNK = LIMITS.readRangeBytes;
 
 /** Typed 0.2 IPC facade. Results stay discriminated: conflict/unknown never mean saved. */
 export function createTextNativeClient(call: TextInvoke = invoke) {
@@ -45,8 +53,17 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
     catch (error) { throw nativeFailure(error, name); }
   }
   const client = {
-    beginRead: (binding: DocumentBinding, generation: number) =>
-      command<TextReadLease>('begin_text_read', { ...binding, generation }),
+    beginRead: (binding: DocumentBinding, generation: number, allowLargeHtml = false) =>
+      command<TextReadLease>('begin_text_read', { ...binding, generation, ...(allowLargeHtml ? { allowLargeHtml } : {}) }),
+    async readHtmlPage(binding: DocumentBinding, index: number, expectedRevision?: string): Promise<HtmlPage> {
+      if (!Number.isSafeInteger(index) || index < 0 || (index !== 0 && !expectedRevision)) throw new Error('RANGE_INVALID');
+      const page = await command<HtmlPage>('read_html_page', { ...binding, index, expectedRevision });
+      if (!Number.isSafeInteger(page.sizeBytes) || page.sizeBytes <= LIMITS.htmlEditBytes
+        || page.pageCount !== Math.ceil(page.sizeBytes / LIMITS.htmlPageBytes) || index >= page.pageCount
+        || typeof page.revision !== 'string' || !page.revision || (expectedRevision && expectedRevision !== page.revision)
+        || typeof page.text !== 'string' || page.text.length > LIMITS.htmlPageBytes + 3) throw new Error('TEXT_READ_INVALID');
+      return page;
+    },
     async readRange(readToken: string, offset: number, length: number): Promise<ArrayBuffer> {
       const reply = await command<unknown>('read_document_bytes', { readToken, offset, length });
       return normalizeNativeRead(reply, length, 'TEXT_READ_TRUNCATED');
@@ -68,6 +85,10 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
     openResources: (binding: DocumentBinding, generation: number) =>
       command<ResourceLease>('open_document_resources', { ...binding, generation }),
     closeResources: (resourceScopeToken: string) => command<void>('close_document_resources', { resourceScopeToken }),
+    listHistory: (request: DocumentBinding) =>
+      command<{ versions: DocumentHistoryVersion[] }>('list_document_history', { request }),
+    readHistory: (request: DocumentBinding & { version: number }) =>
+      command<{ text: string }>('read_document_history', { request }),
     beginSave: (request: SaveBeginRequest) => command<SaveResult>('begin_document_save', { request }),
     writeSaveChunk(saveToken: string, offset: number, bytes: Uint8Array) {
       if (!Number.isSafeInteger(offset) || offset < 0 || bytes.byteLength ===  0 || bytes.byteLength > MAX_CHUNK) {
@@ -84,15 +105,16 @@ export function createTextNativeClient(call: TextInvoke = invoke) {
   };
 
   /** The caller owns the retained baseline after success and must release/transfer it explicitly. */
-  async function readTextSnapshot(binding: DocumentBinding, generation: number, signal?: AbortSignal) {
+  async function readTextSnapshot(binding: DocumentBinding, generation: number, signal?: AbortSignal, kind: Exclude<DocumentKind, 'pdf'> = 'text', allowLargeHtml = false) {
     signal?.throwIfAborted();
     let lease: TextReadLease | undefined;
     let retained = false;
     let ended = false;
     try {
-      lease = await client.beginRead(binding, generation);
+      lease = await client.beginRead(binding, generation, allowLargeHtml && kind === 'html');
       if (lease.documentId !== binding.documentId || lease.generation !== generation
-        || !Number.isSafeInteger(lease.sizeBytes) || lease.sizeBytes < 0 || lease.sizeBytes > MAX_TEXT) throw new Error('TEXT_READ_INVALID');
+        || !Number.isSafeInteger(lease.sizeBytes) || lease.sizeBytes < 0 || typeof lease.writable !== 'boolean'
+        || lease.sizeBytes > textReadLimit(kind, lease.writable, allowLargeHtml)) throw new Error('TEXT_READ_INVALID');
       signal?.throwIfAborted();
       const bytes = new Uint8Array(lease.sizeBytes);
       for (let offset = 0; offset < bytes.length; offset += MAX_CHUNK) {

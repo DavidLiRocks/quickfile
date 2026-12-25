@@ -1,7 +1,7 @@
 import type { ReadingOrder } from '../app/document-store';
 import type { ReadingGroup } from '../domain/document';
 import type { MoveTarget } from './sidebar-drag';
-export const SIDEBAR_ROW_HEIGHT = 36;
+export const SIDEBAR_ROW_HEIGHT = 32;
 const HEADER = 32, EMPTY = 48, FOOTER = 8;
 export interface LogicalGroup { group: ReadingGroup; ids: readonly string[]; top: number; bodyTop: number; height: number }
 /** CSS-pixel geometry for the complete sequence, independent of mounted rows. */

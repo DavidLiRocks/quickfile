@@ -73,9 +73,10 @@ Browser WebKit is distinct from a real installed WKWebView. A passing component
 fixture is not proof of macOS default handling, Quick Look dispatch, physical IME,
 notarization, or installed performance. Keep those evidence scopes separate.
 
-Native validation:
+The native tests embed the frontend. On a fresh checkout, create `dist/` first.
 
 ```sh
+npm run build:frontend
 npm run test:rust
 npm run tauri -- dev
 ```
@@ -108,6 +109,16 @@ The shell budget is measured from the real HTML entry and its static JavaScript
 closure. Worker, diagram, and dynamic-feature assets are separately accounted for.
 Performance comparison uses equivalent system WebKit rendering rather than
 requiring the app to outperform the browser's own allocation behavior.
+
+### Local signed builds
+
+Use the signing variables below with release notes for the version being built.
+For 0.4.4, set `QUICKFILE_UPDATE_NOTES_FILE=docs/specs/0.4.4/release-notes.md`.
+Run `npm run release` for a local signed build without submitting the DMG to
+Apple. Verify `SHA256SUMS` in the printed artifact directory. The generated
+`latest.json` references the archive under the versioned release URL.
+Publish the manifest, matching archive and signature together. Generate the
+public DMG checksum after stapling the notarization ticket.
 
 ### Developer ID release for direct distribution
 

@@ -16,7 +16,13 @@ export type HostEvent = Stamp & (
   | Readonly<{ type: 'renderer'; event: RendererEvent }>
 );
 
+type ReloadCandidate = ({ read: AuthorizedRead; historyVersion?: never } | { historyVersion: number | null; read?: never }) & {
+  beforeCommit(): Promise<void>;
+  signal: AbortSignal;
+};
+
 interface RenderRun {
+  readonly historyVersion?: number;
   readonly entry: DocumentEntry;
   readonly generation: number;
   readonly abort: AbortController;
@@ -26,6 +32,7 @@ interface RenderRun {
   readonly restoreState: ViewState;
   viewRevision: number;
   readonly notices: RendererEvent[];
+  stagedOutline?: readonly OutlineItem[];
   adapter?: RendererAdapter;
   read?: AuthorizedRead;
   container?: HTMLElement;
@@ -49,16 +56,16 @@ export function domRendererSurface(root: HTMLElement): RendererSurface {
       container.style.cssText = '';
       for (const child of [...root.childNodes]) if (child !== container) child.remove();
       for (const frame of container.querySelectorAll('iframe')) {
-        // WebKit/WKWebView can leave wheel scrolling inactive when an iframe is
-        // first laid out inside a hidden/inert stage; a synchronous 1px height
-        // reflow refreshes its nested scroll area without reparenting.
-        const height = frame.clientHeight;
-        if (height > 0) {
-          const previous = frame.style.height;
-          frame.style.height = `${height + 1}px`;
-          frame.getBoundingClientRect();
-          frame.style.height = previous;
-        }
+        // WebKit can keep the hidden stage's inactive scroll area until the
+        // visible frame actually resizes. A synchronous reflow alone is not
+        // reliable when opening the outline no longer resizes the preview.
+        // Leave the authored height intact and lift the cap after one paint.
+        if (!frame.clientHeight) continue;
+        const previous = frame.style.maxHeight;
+        frame.style.maxHeight = 'calc(100% - 1px)';
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (frame.style.maxHeight === 'calc(100% - 1px)') frame.style.maxHeight = previous;
+        }));
       }
     },
     remove(container) { container.remove(); },
@@ -90,21 +97,18 @@ export class RendererHost {
     return this.start(entry, generation, entry.viewState);
   }
 
-  reload(entry: DocumentEntry, generation: number): Promise<void> {
+  reload(entry: DocumentEntry, generation: number, candidate?: ReloadCandidate): Promise<void> {
     const retained = this.committed?.entry.id === entry.id ? this.committed : null;
     const viewState = retained ? this.captureRun(retained) ?? entry.viewState : entry.viewState;
     this.advance(generation, entry.id);
     this.cancelPending();
     if (!retained) this.releaseCommitted();
-    return this.start(entry, generation, viewState);
+    return this.start(entry, generation, viewState, candidate);
   }
   /** Prepare from an existing immutable candidate. Adopt only after full adapter
    * prepare/mount/restore succeeds; recheck selection again before surface swap. */
   reloadCandidate(entry: DocumentEntry, generation: number, read: AuthorizedRead, beforeCommit: () => Promise<void>, signal: AbortSignal): Promise<void> {
-    const retained = this.committed?.entry.id === entry.id ? this.committed : null;
-    const view = retained ? this.captureRun(retained) ?? entry.viewState : entry.viewState;
-    this.advance(generation, entry.id); this.cancelPending(); if (!retained) this.releaseCommitted();
-    return this.start(entry, generation, view, { read, beforeCommit, signal });
+    return this.reload(entry, generation, { read, beforeCommit, signal });
   }
 
   clear(generation: number): void {
@@ -117,6 +121,7 @@ export class RendererHost {
     return this.committed ? this.captureRun(this.committed) : null;
   }
   diskRevision(): string | null { return this.committed?.read?.document.diskRevision ?? null; }
+  historyVersion(): number | null { return this.committed?.historyVersion ?? null; }
 
   isInteractive(documentId: string, generation: number): boolean {
     return !!this.committed && this.generation === generation && this.committed.entry.id === documentId
@@ -137,6 +142,14 @@ export class RendererHost {
     }
   }
 
+  async readRenderedText(documentId: string, signal: AbortSignal): Promise<string> {
+    const run = this.committed;
+    if (!run?.adapter?.readRenderedText || run.entry.id !== documentId || !this.capabilitiesCurrent(run)) throw new Error('PREVIEW_UNAVAILABLE');
+    const text = await run.adapter.readRenderedText(signal);
+    signal.throwIfAborted();
+    if (!this.capabilitiesCurrent(run)) throw new DOMException('Preview changed', 'AbortError');
+    return text;
+  }
   getSearchTarget(): PreviewSearchTarget | null {
     const run = this.committed;
     if (!run || !this.capabilitiesCurrent(run)) return null;
@@ -197,16 +210,16 @@ export class RendererHost {
     this.publishStatus(this.getPreviewStatus());
   }
 
-  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, candidate?: { read: AuthorizedRead; beforeCommit(): Promise<void>; signal: AbortSignal }): Promise<void> {
+  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, candidate?: ReloadCandidate): Promise<void> {
     const run: RenderRun = { entry, generation, abort: new AbortController(), capabilitiesAbort: new AbortController(), restoreState: copyViewState(viewState),
-      viewRevision: 0, notices: [] };
+      viewRevision: 0, notices: [], historyVersion: candidate?.historyVersion ?? undefined };
     this.pending = run;
     const cancel = () => run.abort.abort();
     candidate?.signal.addEventListener('abort', cancel, { once: true });
     if (candidate?.signal.aborted) run.abort.abort();
     try {
       if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
-      const read = candidate?.read ?? await this.options.source.open(entry, { generation, signal: run.abort.signal });
+      const read = candidate?.read ?? await this.options.source.open(entry, { generation, signal: run.abort.signal, historyVersion: run.historyVersion });
       if (!this.current(run)) {
         await this.cleanupRead(read, run);
         return;
@@ -236,8 +249,10 @@ export class RendererHost {
         await run.adapter.restore(retained ? this.captureRun(retained) ?? run.restoreState : run.restoreState);
         if (!this.current(run)) return;
       } while (retained && retained === this.committed && retained.viewRevision !== viewRevision);
-      const outline = run.adapter.getOutline();
+      run.stagedOutline = run.adapter.getOutline();
       if (candidate) { await candidate.beforeCommit(); if (!this.current(run) || candidate.signal.aborted) return; }
+      const outline = run.stagedOutline;
+      run.stagedOutline = undefined;
       const old = this.committed;
       this.options.surface.commit(run.container);
       this.committed = run;
@@ -252,6 +267,8 @@ export class RendererHost {
     } catch (cause) {
       if (this.current(run)) {
         this.pending = null;
+        // The history popup reports its own failure. Keep the live reader usable.
+        if (candidate?.historyVersion !== undefined) throw cause;
         const error = normalizeError(cause, this.operationId(run));
         this.emit({ type: 'failed', documentId: entry.id, generation,
           error, retainedBody: this.committed?.entry.id === entry.id });
@@ -259,6 +276,7 @@ export class RendererHost {
       if (candidate) throw cause;
     } finally {
       candidate?.signal.removeEventListener('abort', cancel);
+      if (this.pending === run) this.pending = null;
       if (this.committed !== run) this.disposeRun(run);
     }
   }
@@ -271,6 +289,9 @@ export class RendererHost {
   private publish(run: RenderRun, event: RendererEvent): void {
     if (this.disposed || run.abort.signal.aborted || this.activeDocumentId !== run.entry.id) return;
     if (this.committed !== run) {
+      // PDF bookmarks may arrive between the final snapshot and adoption.
+      // Keep the newest result private until this candidate actually commits.
+      if (event.type === 'outline' && run.stagedOutline && this.current(run)) run.stagedOutline = event.outline;
       // Outline is read after restore, and provisional positions must not replace the
       // requested anchor. Preserve preparation diagnostics only for a successful commit.
       if (this.current(run) && (event.type === 'diagnostic' || event.type === 'empty' || event.type === 'current-heading')) {

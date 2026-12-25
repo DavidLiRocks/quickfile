@@ -85,13 +85,13 @@ describe('real TextSession external lifecycle', () => {
     }
   });
 
-  it('commits clean bytes through real compare-and-replace and clears old history', async () => {
+  it('commits clean bytes and releases the retired baseline through its transferred owner', async () => {
     const h = await setup(); const version = h.session.buffers.captureVersion(h.id);
     expect(await h.session.commitExternal(h.options)).toBe('committed');
     const buffer = h.session.buffers.get(h.id); expect(buffer.state.doc.toString()).toBe('new'); expect(buffer.dirty).toBe(false);
     expect(buffer.baseVersion).toBe(h.candidate.lease.baseVersion); expect(h.session.buffers.matches(version)).toBe(false);
     expect(h.session.buffers.undo(h.id).accepted).toBe(false);
-    expect(h.client.releaseBaseline).toHaveBeenCalledWith({ documentId: h.id, registrationId: h.owner }, h.oldBase);
+    expect(h.client.releaseBaseline).toHaveBeenCalledExactlyOnceWith({ documentId: h.id, registrationId: h.result.binding.registrationId }, h.oldBase);
   });
   it('input after native CAS keeps dirty bytes, undo and original base while adopting owner', async () => {
     const h = await setup(), pending = gate<AdoptProbeResult>(); h.active.adopt.mockReturnValueOnce(pending.promise);
@@ -121,6 +121,7 @@ describe('real TextSession external lifecycle', () => {
     const h = await setup(); h.active.adopt.mockRejectedValueOnce(new Error('transport'));
     h.active.queryProbe.mockResolvedValueOnce({ status: 'adopted', result: h.result });
     expect(await h.session.commitExternal(h.options)).toBe('committed'); expect(h.active.adopt).toHaveBeenCalledOnce();
+    expect(h.client.releaseBaseline).toHaveBeenCalledExactlyOnceWith({ documentId: h.id, registrationId: h.result.binding.registrationId }, h.oldBase);
   });
   it('unknown adopt outcome freezes saves and does not release possibly owned old baseline', async () => {
     const h = await setup(); h.active.adopt.mockRejectedValueOnce(new Error('transport')); h.active.queryProbe.mockResolvedValueOnce({ status: 'unknown' });

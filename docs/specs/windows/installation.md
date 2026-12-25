@@ -2,10 +2,16 @@
 
 目前交付 Windows 11 x64 验收候选。候选沿用仓库的应用版本。下载或收到
 `QuickFile_<版本>_x64-setup.exe` 后，用随包的 `.sha256` 文件核对安装包。
-最新版候选的构建和实测结果见[候选验证记录](validation.md)。
+[v0.4.1 的发布页](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.1)另附 Windows x64 安装包与校验文件。
+下方示例使用该版本。请核对实际下载的文件名和同版校验值。
+[历史候选验证记录](validation.md)只覆盖其中列出的 0.3.1 构建，不能作为后续版本的同包验收结果。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\QuickFile_0.3.1_x64-setup.exe
+$file = 'QuickFile_0.4.1_x64-setup.exe'
+$expected = ((Get-Content -LiteralPath "$file.sha256" -Raw).Trim() -split '\s+')[0]
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $expected) {
+    throw 'SHA-256 mismatch'
+}
 ```
 
 安装程序为当前 Windows 用户安装 QuickFile。可从开始菜单启动，也可在

@@ -56,8 +56,8 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
 
 `node tests/acceptance-04/search-fixtures.mjs generate text` 生成 1,000 个 16 KiB UTF-8 文件。`mixed` 生成 950 文本和 50 份四页文本层 PDF，`mixed-control` 将末项替换为无文本层 PDF，`stress` 生成 10,000 份文本。复用 0.3 规模清单的固定种子、分组和路径框架，以及既有 PDF 构造器。每个清单含预期文件 ID 和顺序、未入列的邻居、文件哈希和分组。使用 `verify /path/manifest.json` 可逐文件验哈希，并用系统 grep 对照源文和 OR 结果；PDF 正文搜索由已安装产品验收。
 
-1. 在 guest 的清洁快照安装验过的候选。使用真实 Launch Services 批量输入合成路径。首次恢复只测这套合成列表，退出后用 `guest.mjs pin` 依据候选实际登记的 ID 划分 100 固定和 900 阅读项，随后重新打开。
-2. 将焦点置于阅读列表搜索框，确认完整列表已显示。`measure-search.mjs compile` 编译到稳定的本地路径。若需要，在 guest 为运行终端或采集器授权辅助功能，然后使用 `inspect` 查看实际 AX 树。选择可区分查询状态、真实命中条目和终态的 AX 行，生成每场景一个 JSON plan。目视核对 plan 的 AX 行确实来自候选窗口的可见搜索界面。
+1. 在 guest 的清洁快照安装验过的候选。使用真实 Launch Services 批量输入合成路径。首次恢复只测这套合成列表，退出后用 `guest.mjs pin` 依据候选实际登记的 ID 将 100 个文件放入「已固定」，其余 900 个放入「最近打开」，随后重新打开。
+2. 将焦点置于侧栏的「搜索文件」框，确认完整列表已显示。`measure-search.mjs compile` 编译到稳定的本地路径。若需要，在 guest 为运行终端或采集器授权辅助功能，然后使用 `inspect` 查看实际 AX 树。选择可区分查询状态、真实命中条目和终态的 AX 行，生成每场景一个 JSON plan。目视核对 plan 的 AX 行确实来自候选窗口的可见搜索界面。
 3. 用 `measure-search.mjs INSTALLATION_EVIDENCE MANIFEST PLAN OUTPUT 20` 采集。采样前逐文件验哈希并核对持久化会话的完整路径、分组和顺序。采集器将进程 PID、启动时间及映射的可执行文件设备号和 inode 绑定到验过签名和哈希的候选，采样后重复核对。计时从外发键盘事件前开始，到读到符合条件的 AX 行为止。报告保存原试次、超时、观察行及 median/P95/max。校验会读取全部文件，可能预热系统页缓存。持久化会话和局部 AX 行只提供对应范围的证据，完整运行时列表归属仍为 `unverified`，计时作为诊断值留存。
 4. 纯文本对 `path`、`early`、`late`、`zero` 和 `dense` 分别采样。混合库使用 `mixed` 和 `pdf-only`，分记 `text-complete`、`first-pdf`、`complete`。用清单预期 ID 逐项核对实际结果和原分组/顺序；AX 首个可见项和数量记录只能覆盖相应观察。切换/IME、连续取消及同时滚动、编辑和保存，使用真实操作单列证据。
 5. 资源观测复用 [coalition](../acceptance/performance/coalition.c) 和 [进程采集](../m03-5/resources.mjs) 的归属口径，在动作前、动作期和静置后记录计时和 RSS。按实际 app/子进程记录 FD、grep PID 数、PDF 同时任务数和暂存占用。取消后的 grep 回收、worker lease 撤销及阻塞 I/O 退场用原生时间戳或专用诊断观察单列；轮询看不到子进程的瞬态峰值或精确 lease 边界时保持未验证。
@@ -92,11 +92,11 @@ node scripts/verify-release-install.mjs /path/build-receipt.json \
   "scenario": "path",
   "cacheState": "warm process, local SSD, OS page-cache warm or unknown",
   "timeoutMs": 10000,
-  "searchField": "^AX(?:SearchField|TextField)\\t[^\\n]*Reading list search",
+  "searchField": "^AX(?:SearchField|TextField)\\t[^\\n]*Search files",
   "ready": ["AXStaticText.*Full list"],
-  "feedback": ["AX(?:SearchField|TextField).*Reading list search"],
+  "feedback": ["AX(?:SearchField|TextField).*Search files"],
   "results": {
-    "container": "AXGroup\\tFiltered reading list\\t\\t",
+    "container": "AXGroup\\tFiltered files\\t\\t",
     "query": { "role": "AXStaticText", "field": "title", "prefix": "Results for ", "suffixes": [""] },
     "completion": {
       "status": { "role": "AXStaticText", "field": "title", "prefix": "Search state: ", "suffixes": [""] },

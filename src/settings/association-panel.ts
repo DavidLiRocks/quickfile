@@ -1,3 +1,4 @@
+import { bundle } from '../../src-tauri/tauri.macos.conf.json';
 import type { I18nService } from '../i18n/service';
 import { setButtonIcon } from '../ui/icons';
 import { nativeAssociationPort, type AssociationCatalog, type AssociationHandler, type AssociationPort,
@@ -8,9 +9,18 @@ import './association-panel.css';
 interface Choice {
   rowId: string;
   handlerId: string;
+  preview: boolean;
 }
 
 const unsupportedTypes = new Set<AssociationRow['restriction']>(['unknownType', 'broadType', 'differentFormat', 'filenameOnly']);
+
+// A development build need not be registered with Finder. Limit previews to
+// declared types, but source the actual applications from macOS.
+function previewable(row: AssociationRow): boolean {
+  return row.restriction === 'installedReleaseRequired' && bundle.fileAssociations.some(({ contentTypes, ext }) => contentTypes
+    ? contentTypes.some(type => type === row.contentType)
+    : ext.some(extension => row.extensions.includes(extension)));
+}
 
 export class AssociationPanel {
   private readonly root: HTMLElement;
@@ -33,6 +43,7 @@ export class AssociationPanel {
   private failed = false;
   private refreshId = 0;
   private htmlRules?: HtmlFolderRules;
+  private htmlPreview?: boolean;
   private htmlBusy = false;
   private htmlReadFailed = false;
   private htmlActionFailed = false;
@@ -44,6 +55,7 @@ export class AssociationPanel {
     this.root = doc.createElement('div');
     this.root.className = 'qf-associations';
     this.notice = doc.createElement('p');
+    this.notice.id = `${this.prefix}-notice`;
     this.notice.className = 'qf-associations-notice';
     this.notice.setAttribute('role', 'status');
     this.live = doc.createElement('span');
@@ -93,6 +105,8 @@ export class AssociationPanel {
     const signal = this.scope;
     if (!signal || signal.aborted || this.disposed) return;
     const refreshId = ++this.refreshId;
+    if (this.choice?.preview) this.choice = undefined;
+    this.htmlPreview = undefined;
     void this.readHtmlRules();
     this.loading = true;
     this.failed = false;
@@ -106,8 +120,9 @@ export class AssociationPanel {
       }
       this.catalog = catalog;
       this.render();
-      const bindable = catalog.rows.filter(row => !row.restriction && (!row.pending || !this.quickFileTypes.has(row.rowId)));
-      const handlers = await Promise.all(bindable.map(async ({ rowId }) => {
+      const browsable = catalog.rows.filter(row => (!row.restriction || previewable(row))
+        && (!row.pending || !this.quickFileTypes.has(row.rowId)));
+      const handlers = await Promise.all(browsable.map(async ({ rowId }) => {
         try {
           return [rowId, await this.port.handlers(rowId, catalog.catalogRevision)] as const;
         } catch {
@@ -132,13 +147,25 @@ export class AssociationPanel {
     });
   };
 
-  private button(text: string, control: string, action: () => void): HTMLButtonElement {
+  private button(text: string, control: string, action?: () => void): HTMLButtonElement {
     const button = this.root.ownerDocument.createElement('button');
     button.type = 'button';
     button.textContent = text;
     button.dataset.associationControl = control;
-    button.addEventListener('click', action);
+    if (action) button.addEventListener('click', action);
+    else button.disabled = true;
     return button;
+  }
+
+  private appendApply(item: HTMLElement, title: HTMLElement, select: HTMLSelectElement,
+    label: string, details: string, action?: () => void): void {
+    const detail = this.appendDetail(item, details, title.id);
+    const description = action ? detail.id : `${this.notice.id} ${detail.id}`;
+    const apply = this.button(label, 'apply', action);
+    apply.setAttribute('aria-label', `${label} ${title.textContent}`);
+    apply.setAttribute('aria-describedby', description);
+    select.setAttribute('aria-describedby', description);
+    item.append(apply);
   }
 
   private async readHtmlRules(): Promise<void> {
@@ -149,21 +176,23 @@ export class AssociationPanel {
       const state = await this.port.readHtmlFolders();
       if (!this.active || request !== this.htmlReadId) return;
       const changed = this.htmlReadFailed || JSON.stringify(state) !== JSON.stringify(this.htmlRules);
+      if (state.writable || state.enabled !== this.htmlRules?.enabled) this.htmlPreview = undefined;
       this.htmlRules = state;
       this.htmlReadFailed = false;
       if (changed) this.render();
-      if ((state.enabled && state.folders.length > 0) || (state.processing && state.service === 'enabled') || state.pendingRestore > 0) {
+      if ((state.enabled && state.folders.length > 0) || state.processing || state.pendingRestore > 0) {
         this.htmlTimer = setTimeout(() => void this.readHtmlRules(), 2000);
       }
     } catch {
       if (!this.active || request !== this.htmlReadId) return;
+      this.htmlPreview = undefined;
       this.htmlReadFailed = true;
       this.render();
     }
   }
 
   private async changeHtmlRules(action: () => Promise<HtmlFolderRules>, focus = 'html-mode'): Promise<void> {
-    if (!this.active || this.htmlBusy) return;
+    if (!this.active || this.htmlBusy || !this.htmlRules?.writable) return;
     ++this.htmlReadId;
     this.htmlBusy = true;
     this.htmlActionFailed = false;
@@ -193,10 +222,16 @@ export class AssociationPanel {
       option.textContent = name;
       select.append(option);
     }
-    select.value = rules?.enabled ? 'quickfile' : 'system';
-    select.disabled = this.htmlBusy || this.htmlReadFailed || !rules?.writable;
+    select.value = (this.htmlPreview ?? rules?.enabled) ? 'quickfile' : 'system';
+    select.disabled = this.htmlBusy || this.htmlReadFailed || !rules;
     select.addEventListener('change', () => {
       const enabled = select.value === 'quickfile';
+      if (!rules?.writable) {
+        this.choice = undefined;
+        this.htmlPreview = enabled === rules?.enabled ? undefined : enabled;
+        this.render('html-mode', 'public.html');
+        return;
+      }
       void this.changeHtmlRules(() => this.port.setHtmlFolderMode(enabled));
     });
     const control = doc.createElement('div');
@@ -205,10 +240,32 @@ export class AssociationPanel {
     item.append(control);
     if (this.htmlActionFailed || this.htmlReadFailed) this.appendDetail(item, t.htmlFolderFailed);
     if (!rules) return;
-    if (!rules.writable) this.appendDetail(item, t.installedReleaseRequired);
-    const hasWork = (rules.enabled && rules.folders.length > 0) || rules.pendingRestore > 0 || rules.processing;
+    if (!rules.writable) select.setAttribute('aria-describedby', this.notice.id);
+    if (this.htmlPreview !== undefined) {
+      const current = t.previewCurrent.replace('{app}', rules.enabled ? 'QuickFile' : t.htmlSystem);
+      this.appendApply(item, title, select, t.apply, this.htmlPreview ? `${current} ${t.htmlFolderHelp}` : current);
+      if (this.htmlPreview) {
+        const add = this.button(t.htmlAddFolder, 'html-add');
+        add.setAttribute('aria-describedby', this.notice.id);
+        item.append(add);
+      }
+      return;
+    }
+    const watching = rules.enabled && rules.folders.length > 0;
+    const hasWork = watching || rules.pendingRestore > 0 || rules.processing;
     if (rules.writable && hasWork && rules.service !== 'enabled') {
-      this.appendDetail(item, rules.service === 'requiresApproval' ? t.htmlBackgroundApproval : t.htmlBackgroundUnavailable);
+      if (watching && !rules.processing && rules.service === 'unavailable') {
+        this.appendDetail(item, t.htmlFolderConfirmed.replace('{count}', String(rules.confirmed)));
+      }
+      const message = rules.service === 'requiresApproval' ? t.htmlBackgroundApproval : t.htmlBackgroundUnavailable;
+      this.appendDetail(item, message).setAttribute('role', 'status');
+      if (rules.service !== 'requiresApproval') {
+        const retry = this.button(this.i18n.message('common.retry'), 'html-retry', () => {
+          void this.changeHtmlRules(() => this.port.retryHtmlFolderAgent(), 'html-retry');
+        });
+        retry.disabled = this.htmlBusy;
+        item.append(retry);
+      }
       if (rules.service === 'requiresApproval' || rules.service === 'inactive') {
         item.append(this.button(t.htmlBackgroundSettings, 'html-background', () => {
           void this.port.openHtmlBackgroundSettings().catch(() => {
@@ -217,10 +274,10 @@ export class AssociationPanel {
           });
         }));
       }
-    } else if (rules.enabled && rules.folders.length > 0) {
+    } else if (watching) {
       const message = rules.processing ? t.htmlFolderProcessing : t.htmlFolderConfirmed;
       this.appendDetail(item, message.replace('{count}', String(rules.confirmed))).setAttribute('role', 'status');
-    } else if (!rules.enabled && rules.processing) {
+    } else if (rules.processing) {
       this.appendDetail(item, t.htmlFolderRestoring).setAttribute('role', 'status');
     }
     if (rules.failures > 0) this.appendDetail(item, t.htmlFolderFailures.replace('{count}', String(rules.failures)));
@@ -255,7 +312,7 @@ export class AssociationPanel {
   }
 
   private apply(row: AssociationRow, choice: Choice): void {
-    if (!this.active || this.choice !== choice || !this.catalog || !this.selectedHandler(choice)) return;
+    if (!this.active || row.restriction || choice.preview || this.choice !== choice || !this.catalog || !this.selectedHandler(choice)) return;
     const request = { rowId: row.rowId, catalogRevision: this.catalog.catalogRevision, handlerId: choice.handlerId,
       operationId: crypto.randomUUID(), expectedHandler: row.current?.handlerId ?? null };
     this.choice = undefined;
@@ -305,12 +362,15 @@ export class AssociationPanel {
     const markdownFirst = (row: AssociationRow) => row.extensions.includes('md') || row.extensions.includes('markdown') ? 0 : 1;
     const catalogRows = this.catalog?.rows ?? [];
     const rows = catalogRows.filter(row => !unsupportedTypes.has(row.restriction)
-      && (row.restriction === 'htmlFolderRules' || row.current?.quickFile || this.quickFileTypes.has(row.rowId)))
+      && (row.restriction === 'htmlFolderRules' || row.current?.quickFile || this.quickFileTypes.has(row.rowId) || previewable(row)))
       .sort((a, b) => markdownFirst(a) - markdownFirst(b));
     this.notice.textContent = this.failed ? t.loadFailed : this.loading && !rows.length ? t.loading : '';
-    if (this.catalog && !this.loading && !this.failed && !rows.length) {
-      this.notice.textContent = catalogRows.some(row => row.restriction === 'installedReleaseRequired')
-        ? t.installedReleaseRequired : [...this.handlers.values()].includes(null) ? t.candidateFailed : t.noQuickFileTypes;
+    if (this.catalog && !this.failed) {
+      if (this.htmlRules?.writable === false || catalogRows.some(row => row.restriction === 'installedReleaseRequired')) {
+        this.notice.textContent = t.installedReleaseRequired;
+      } else if (!this.loading && !rows.length) {
+        this.notice.textContent = [...this.handlers.values()].includes(null) ? t.candidateFailed : t.noQuickFileTypes;
+      }
     }
     this.notice.hidden = !this.notice.textContent;
     this.list.hidden = !rows.length;
@@ -333,7 +393,8 @@ export class AssociationPanel {
         continue;
       }
       const report = this.report(row);
-      const locked = !!row.restriction || row.pending || this.failed
+      const preview = previewable(row);
+      const locked = (!!row.restriction && !preview) || row.pending || this.failed
         || report?.status === 'waiting' || report?.status === 'pending';
       const handlers = this.handlers.get(row.rowId);
       const choice = !locked && this.choice?.rowId === row.rowId && this.selectedHandler(this.choice) ? this.choice : undefined;
@@ -347,7 +408,8 @@ export class AssociationPanel {
         node.textContent = label;
         return node;
       };
-      select.append(option('', row.current ? this.label(row.current) : t.noDefault));
+      const current = row.current ? this.label(row.current) : t.noDefault;
+      select.append(option('', current));
       const priority = (handler: AssociationHandler): number => handler.quickFile ? 0 : handler.previous ? 1 : 2;
       const alternates = (handlers ?? []).filter(handler => !handler.current)
         .sort((a, b) => priority(a) - priority(b) || a.name.localeCompare(b.name, locale));
@@ -356,7 +418,8 @@ export class AssociationPanel {
       select.value = choice?.handlerId ?? '';
       select.title = select.selectedOptions[0].textContent ?? '';
       select.addEventListener('change', () => {
-        this.choice = select.value ? { rowId: row.rowId, handlerId: select.value } : undefined;
+        this.htmlPreview = undefined;
+        this.choice = select.value ? { rowId: row.rowId, handlerId: select.value, preview } : undefined;
         this.render('select', row.rowId);
       });
       const control = doc.createElement('div');
@@ -371,21 +434,19 @@ export class AssociationPanel {
         }
         this.appendDetail(item, t[report.status]);
       }
-      if (row.restriction) {
+      if (preview) select.setAttribute('aria-describedby', this.notice.id);
+      if (row.restriction && !preview) {
         select.setAttribute('aria-describedby', this.appendDetail(item, `${t[row.restriction]} ${t.finderHelp}`, title.id).id);
       } else if (!locked && !alternates.length) {
         const status = handlers === null ? t.candidateFailed : handlers ? t.noCandidates : t.candidateLoading;
-        select.setAttribute('aria-describedby', this.appendDetail(item, status, title.id).id);
+        const detail = this.appendDetail(item, status, title.id);
+        select.setAttribute('aria-describedby', preview ? `${this.notice.id} ${detail.id}` : detail.id);
       } else if (choice) {
         const tags = [...new Set([...row.systemExtensions.map(extension => `.${extension}`), ...extensions])];
         const details = [t.scope.replace('{extensions}', tags.join(', '))];
+        if (preview) details.unshift(t.previewCurrent.replace('{app}', () => current));
         if (row.rolesDiffer) details.push(t.roles);
-        const scope = this.appendDetail(item, details.join(' '), title.id);
-        const apply = this.button(t.apply, 'apply', () => this.apply(row, choice));
-        apply.setAttribute('aria-label', `${t.apply} ${title.textContent}`);
-        apply.setAttribute('aria-describedby', scope.id);
-        select.setAttribute('aria-describedby', scope.id);
-        item.append(apply);
+        this.appendApply(item, title, select, t.apply, details.join(' '), preview ? undefined : () => this.apply(row, choice));
       }
       items.push(item);
     }

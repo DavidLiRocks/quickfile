@@ -9,7 +9,7 @@ use std::{
     ptr::NonNull,
     sync::{Arc, Mutex},
 };
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 
 // Standard 14-inch MacBook Pro scaled workspace, including the window title bar.
 const INITIAL_WIDTH: f64 = 1512.0;
@@ -119,6 +119,50 @@ impl Tracker {
 
 pub(crate) struct Placement(Arc<Mutex<Tracker>>);
 
+/// AppKit can reset the traffic lights when its sharing indicator replaces
+/// them, without resizing the window. Wry restores the configured inset when
+/// its content view draws. Request that draw only on a native layout reset.
+fn observe_traffic_lights(window: &AnyObject, left: f64) {
+    // Called on the main thread. The close button leads the three standard
+    // buttons, which AppKit lays out as a group.
+    let close: *mut AnyObject = unsafe { msg_send![window, standardWindowButton: 0usize] };
+    let Some(close) = (unsafe { close.as_ref() }) else {
+        return;
+    };
+    let block = block2::RcBlock::new(move |notification: NonNull<NSNotification>| {
+        let Some(button) = (unsafe { notification.as_ref() }).object() else {
+            return;
+        };
+        unsafe {
+            let frame: NSRect = msg_send![&*button, frame];
+            // Ignore Wry's own move back to the configured position.
+            if (frame.origin.x - left).abs() < 0.5 {
+                return;
+            }
+            let window: *mut AnyObject = msg_send![&*button, window];
+            let Some(window) = window.as_ref() else {
+                return;
+            };
+            let mask: usize = msg_send![window, styleMask];
+            if mask & FULL_SCREEN_MASK == 0 {
+                let content: *mut AnyObject = msg_send![window, contentView];
+                if let Some(content) = content.as_ref() {
+                    let _: () = msg_send![content, setNeedsDisplay: Bool::YES];
+                }
+            }
+        }
+    });
+    unsafe {
+        let _: () = msg_send![close, setPostsFrameChangedNotifications: Bool::YES];
+        let _ = NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(&NSString::from_str("NSViewFrameDidChangeNotification")),
+            Some(close),
+            None,
+            &block,
+        );
+    }
+}
+
 impl Placement {
     /// Called before the initially hidden main window is shown. AppKit uses one
     /// point coordinate system across displays, including mixed Retina scales.
@@ -169,6 +213,18 @@ impl Placement {
         let tracker = Arc::new(Mutex::new(Tracker::default()));
         let frame: NSRect = unsafe { msg_send![native, frame] };
         tracker.lock().unwrap().record(frame.into());
+
+        if let Some(position) = window
+            .app_handle()
+            .config()
+            .app
+            .windows
+            .iter()
+            .find(|config| config.label == window.label())
+            .and_then(|config| config.traffic_light_position.as_ref())
+        {
+            observe_traffic_lights(native, position.x);
+        }
 
         // The notification center retains these four window-specific observers
         // for the life of the process. They only capture the in-memory frame.

@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Local settings presentation, file associations and monitored folder management only.",
+  "webviews": ["settings"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-read-settings-window",
+    "allow-show-settings-window",
+    "allow-settings-window-action",
+    "allow-list-recent-generated-directories",
+    "allow-add-recent-generated-directory",
+    "allow-delete-recent-generated-directory",
+    "allow-list-file-associations",
+    "allow-list-association-handlers",
+    "allow-set-file-association",
+    "allow-read-html-folder-rules",
+    "allow-retry-html-folder-agent",
+    "allow-set-html-folder-mode",
+    "allow-add-html-folder",
+    "allow-remove-html-folder",
+    "allow-open-html-background-settings"
+  ]
+}

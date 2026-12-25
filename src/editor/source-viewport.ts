@@ -35,9 +35,9 @@ export class SourceEditorViewport implements SourceViewport {
     return { scrollTop, scrollLeft, clientHeight, scrollHeight, lineCount: view.state.doc.lines };
   }
   private offset(view: EditorView): number {
-    // documentTop is the first text line, after content padding. Translate its
-    // screen coordinate to the scroller's content coordinate, preserving borders.
-    return (view.documentTop - view.scrollDOM.getBoundingClientRect().top) / view.scaleY + view.scrollDOM.scrollTop - view.scrollDOM.clientTop;
+    // Track the reading line below any overlaid chrome, not the dimmed text behind it.
+    const covered = parseFloat(getComputedStyle(view.scrollDOM).scrollPaddingTop) || 0;
+    return (view.documentTop - view.scrollDOM.getBoundingClientRect().top) / view.scaleY + view.scrollDOM.scrollTop - view.scrollDOM.clientTop - covered;
   }
   lineToY(line: number): number {
     const view = this.view; if (!view) return 0;

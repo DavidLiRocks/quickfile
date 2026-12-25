@@ -1,0 +1,12 @@
+.rw-empty:has(>.html-pages){display:block;padding:var(--rw-top-inset,0px) 0 0;text-align:start}
+.html-pages{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;font-size:13px}
+.html-pages header,.html-pages form{display:flex;align-items:center;gap:10px;padding:12px 20px;flex-wrap:wrap}
+.html-pages header{border-bottom:1px solid var(--line);background:var(--hover)}
+.html-pages header div{display:grid;gap:4px;flex:1 1 300px;line-height:1.5}
+.html-pages span{color:var(--muted)}
+.html-pages pre{margin:0;padding:16px 20px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font:calc(13px * var(--rw-scale,1))/1.6 ui-monospace,monospace}
+.html-pages form{border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.html-pages input{max-width:8em;border:1px solid var(--line);border-radius:var(--button-radius-small);background:var(--surface);color:inherit;font:inherit;padding:5px}
+.html-pages [role=status]{flex:1;min-width:100px}
+.html-pages header button{color:var(--accent)}
+.html-pages button:disabled{opacity:.5;cursor:default}

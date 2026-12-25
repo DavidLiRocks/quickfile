@@ -1,12 +1,14 @@
-import { documentEntry, DocumentStore, type DocumentAction, type DocumentState } from './document-store';
+import { FileNavigation } from './file-navigation';
+import { documentEntry, DocumentStore, type DocumentAction, type DocumentState, type SidebarOnReady } from './document-store';
 import type { HostEvent } from './renderer-host';
 import { ProductReader } from './product-reader';
-import { createTextProductRendererFactory } from './text-product-renderers';
+import { lazyTextProductRendererFactory } from './lazy-text-product-renderers';
 import type { TextNativeClient } from '../native/text-client';
 import type { DesktopClient } from '../native/desktop-client';
 import type { LeaveCoordinator, LeaveIntent, protectDocument, reselectDocument } from './leave-coordinator';
 import { SystemOpenCoordinator, type OpenAcceptance } from './system-open-coordinator';
-import { createReadingFullscreen } from './reading-fullscreen';
+import type { createReadingFullscreen } from './reading-fullscreen';
+import './product-reader.css';
 import type { BufferVersion } from '../editor/buffers';
 import type { EditingRuntime } from './editing-runtime';
 import { RendererRegistry } from './renderer-registry';
@@ -16,9 +18,12 @@ import type { NativeClient } from '../native/client';
 import { SessionCoordinator } from '../session/coordinator';
 import { restoreDocumentState, sessionContent } from '../session/snapshot';
 import { AppShell } from '../ui/shell';
+import type { MountedShare } from '../share/mount';
+import type { ShareDependencies } from '../share/flow';
 import { nativeDocumentSource } from './native-document-source';
 import type { ResourceSource } from './native-document-source';
-import { CommandRouter } from './command-router';
+import { CommandGate, CommandRouter, searchShortcut, zoomShortcut, type SearchCommand, type ZoomCommand } from './command-router';
+import type { ViewCommand } from '../ui/view-menu';
 import type { ExternalUpdateCoordinator, ExternalStatus } from './external-update-coordinator';
 import type { ActiveDocumentClient } from '../native/active-document-client';
 import type { AdoptProbeResult } from '../contracts/v03';
@@ -27,6 +32,7 @@ import { LazySettingsDialog } from './lazy-settings-dialog';
 import type { CreateFileAssociationsPanel } from '../settings/dialog';
 import type { SettingsService as AppSettingsService } from '../settings/service';
 import type { UpdatePreferences } from '../settings/update-preferences';
+import type { SharePreferences } from '../settings/share-preferences';
 import { appI18n, messageRef, type MessageRef } from '../i18n/app';
 import type { SettingsExitChoice } from '../settings/exit';
 import { invoke } from '@tauri-apps/api/core';
@@ -41,14 +47,17 @@ import type {ProductRendererObserver} from './product-renderers';
 import type { HtmlWebPageService } from '../renderers/html/services';
 
 const persisted = new Set<DocumentAction['type']>(['REGISTER_BATCH', 'PREVIEW_RECEIVED', 'PREVIEW_ACKED', 'ACTIVATE', 'TOGGLE_PIN', 'CLOSE',
-  'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT']);
+  'RESELECT_MERGE', 'LAYOUT_CHANGED', 'VIEW_CHANGED', 'MOVE_DOCUMENT', 'NAVIGATE_ADJACENT', 'PROMOTE_READING']);
 type DocumentLifecycle = { leave: LeaveCoordinator; protectDocument: typeof protectDocument; reselectDocument: typeof reselectDocument };
 
 import type { ListSearchRun } from './reading-list-search';
 import type { SettingsService } from '../ui/reading-preferences';
 export interface AppControllerOptions {
+  macosTitlebar?: boolean;
   appUpdater?: boolean;
+  share?: ShareDependencies | (() => Promise<ShareDependencies>);
   loadUpdatePreferences?: () => Promise<UpdatePreferences>;
+  loadSharePreferences?: () => Promise<SharePreferences>;
   createFileAssociationsPanel?: CreateFileAssociationsPanel;
   listSearch?: () => Promise<ListSearchRun>;
   loadFileAssociationsPanel?: () => Promise<CreateFileAssociationsPanel>;
@@ -58,6 +67,7 @@ export interface AppControllerOptions {
   observation?: PerformanceObservation;
   settings?: SettingsService;
   settingsRuntime?: AppSettingsService;
+  nativeSettingsWindow?: boolean;
   requestWindowClose?: () => Promise<void>;
   bulk?: {
     client: BulkOpenClient;
@@ -72,10 +82,12 @@ export class AppController {
   private previewHistory?: import('./preview-history-coordinator').PreviewHistoryCoordinator;
   readonly shell: AppShell;
   readonly commands: CommandRouter;
+  private readonly viewGate = new CommandGate();
   private store = new DocumentStore();
   private coordinator?: SessionCoordinator;
   private readonly host: ProductReader;
   readonly editing?: EditingRuntime;
+  private share?: MountedShare;
   private loadLeave?: () => Promise<DocumentLifecycle>;
   private external?: ExternalUpdateCoordinator;
   private loadExternal?: () => Promise<ExternalUpdateCoordinator | undefined>;
@@ -105,6 +117,7 @@ export class AppController {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly pendingDrops: { token: string; intent: number }[] = [];
   private navigationIntent = 0;
+  private readingOpen?: { generation: number; mode: SidebarOnReady; focusFrom?: Element };
   private bulk?:BulkOpenCoordinator;
   private bulkPublishing=false;
   private bulkTasks=new Map<string,Promise<void>>();
@@ -116,17 +129,28 @@ export class AppController {
   private registrationWaiting:string|null=null;
   private linkedPublication?:{batchId:string;segment:BulkSegment|null;current:()=>boolean;authorized:boolean;cancel:Promise<BulkProgress>|null};
   private settingsExit?:{requestId:string;epoch:number;task:Promise<SettingsExitChoice>};
+  private readonly fileNavigation?: FileNavigation;
   private readonly linkTrail: { source: string; target: string }[] = [];
 
   constructor(private readonly root: HTMLElement, private readonly client: NativeClient, private readonly registry: RendererRegistry,
     source?: ResourceSource, private readonly options: AppControllerOptions = {}) {
-    const hasRecentGenerated = Boolean(options.bulk && options.recentGenerated);
+    const open = () => { void this.open(); };
+    const openRecentGenerated = options.bulk && options.recentGenerated ? () => { void this.open('recent-generated'); } : undefined;
+    const openSettings = options.settingsRuntime ? () => this.openSettings() : undefined;
+    const toggleFocusMode = () => {
+      if (!this.initialized || this.closing || this.disposed || this.composing() || document.querySelector('dialog[open]')) return;
+      if (this.active()) void this.fullscreen?.toggle();
+    };
+    if (options.macosTitlebar) this.fileNavigation = new FileNavigation();
     this.shell = new AppShell(root, {
-      open: () => { void this.open(); }, listSearch: options.listSearch, activate: id => { void this.activate(id); },
-      adjacent: direction => this.navigateAdjacent(direction), move: target => this.move(target),
+      navigateFile: this.fileNavigation ? direction => this.navigateFile(direction) : undefined,
+      open, openRecentGenerated, openSettings,
+      listSearch: options.listSearch, activate: id => { void this.activate(id); },
+      adjacent: direction => this.navigateAdjacent(direction),
+      dragEnded: () => this.settleReadingOpen(), move: target => this.move(target),
       pin: id => { void this.pin(id); }, close: id => { void this.close(id); },
       reload: () => { void this.reload(); }, reselect: keepPosition => { void this.reselect(keepPosition); },
-      fullscreen: () => { if (!this.closing) void this.fullscreen?.toggle(); },
+      fullscreen: options.editing?.desktop ? toggleFocusMode : undefined,
       exitFullscreen: () => { if (!this.closing) void this.fullscreen?.exit('button'); },
       backToSource: () => { void this.returnToLinkSource(); },
       reveal: () => { void this.revealActiveDocument(); },
@@ -143,15 +167,15 @@ export class AppController {
       editing: options.editing ? { client, settings: options.settings, textClient: options.editing.textClient, activeClient: options.editing.activeClient,
         htmlScriptsAvailable: !!options.editing.webPages || typeof client.createHtmlPreview === 'function' && typeof client.closeHtmlPreview === 'function',
         onOwnerRecovered: (id, previousOwner, binding) => this.publishExternalOwner(id, previousOwner, binding.registrationId),
-        factory: createTextProductRendererFactory({ client, observer:options.rendererObservation, webPages: options.editing.webPages,
+        factory: lazyTextProductRendererFactory({ client, observer:options.rendererObservation, webPages: options.editing.webPages,
           links: context => this.commands.links(client, context, () => this.host.isRendererInteractive(context.documentId, context.generation)),
           interactive: context => this.host.isRendererInteractive(context.documentId, context.generation), onLinkIntent: () => this.commands.beginLinkIntent() }),
         entryFor: id => this.store.getSnapshot().documents.find(entry => entry.id === id),
-        onView: (viewState, documentId) => {
+        onView: (viewState, documentId, change) => {
           this.store.dispatch({ type: 'VIEW_CHANGED', documentId, generation: this.store.getSnapshot().generation, viewState });
-          this.shell.render(this.store.getSnapshot());
+          if (change === 'layout') this.shell.render(this.store.getSnapshot());
         }, reload: (id, discardVersion) => this.reloadDocument(id, discardVersion),
-        onDiskSaved: id => this.shell.searchDiskChanged(id),
+        onDiskSaved: id => { this.shell.searchDiskChanged(id); this.shell.showSaved(id); },
         onBuffersChanged: () => {
           this.shell.setDirty(new Set(this.editing?.session.buffers.listDirty().map(buffer => buffer.documentId) ?? []));
           const id = this.store.getSnapshot().activeDocumentId; if (id) this.external?.bufferSettled(id);
@@ -160,6 +184,7 @@ export class AppController {
     this.editing = this.host.editing;
     if (this.editing) {
       const editing = this.editing;
+      this.shell.mountWorkspaceActions(editing.workspace.fileActions, editing.workspace.fullscreenSlot, editing.workspace.outlineSlot);
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });
@@ -199,9 +224,6 @@ export class AppController {
           onStopped: () => { if (!this.closing && !this.closeCommitted) { this.closeFreeze?.(); this.closeFreeze = undefined; } },
         }),
       })).catch(error => { lifecycle = undefined; throw error; });
-      if (options.editing?.desktop) this.fullscreen = createReadingFullscreen({ root, reader: this.host, client: options.editing.desktop,
-        state: () => this.store.getSnapshot(), closeLayers: () => { this.host.closeFind(); while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ } },
-        onState: status => { this.shell.setFullscreen(status); if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain(); }, onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')) });
     }
     if (this.editing && options.editing?.activeClient) {
       const watchOptions: ConstructorParameters<typeof ExternalUpdateCoordinator>[0] = {
@@ -250,7 +272,9 @@ export class AppController {
       this.cleanups.push(() => { window.removeEventListener('focus', resume); document.removeEventListener('visibilitychange', resume); });
     }
     if (options.settingsRuntime) this.settingsDialog = new LazySettingsDialog({ parent: document.body, settings: options.settingsRuntime, i18n: appI18n,
+      nativeWindow: options.nativeSettingsWindow,
       loadUpdatePreferences: options.loadUpdatePreferences, createFileAssociationsPanel: options.createFileAssociationsPanel,
+      loadSharePreferences: options.loadSharePreferences,
       loadFileAssociationsPanel: options.loadFileAssociationsPanel,
       loadRecentFoldersClient: options.recentGenerated,
       beforeOpen: async () => {
@@ -262,12 +286,13 @@ export class AppController {
     this.shell.render(this.store.getSnapshot());
     this.commands = new CommandRouter({
       listSearch: () => {
-        if (this.closing || this.disposed || this.settingsDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        if (!options.listSearch || this.closing || this.disposed || this.composing() ||
+            this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
         void this.navigationReady(this.navigationIntent, () => this.shell.focusSearch());
       },
-      settings: () => this.openSettings(),
-      open: () => { void this.open(); },
-      'recent-generated': hasRecentGenerated ? () => { void this.open('recent-generated'); } : undefined,
+      settings: openSettings,
+      open,
+      'recent-generated': openRecentGenerated,
       close: () => {
         if (this.recentGeneratedDialog?.isOpen) { this.recentGeneratedDialog.close(); return; }
         if (this.closing || this.settingsDialog?.consumeCommand('close') || this.shell.closeTopLayer()) return;
@@ -275,7 +300,14 @@ export class AppController {
         if (active) void this.close(active);
       },
       save: () => { const id = this.active()?.id; if (!this.recentGeneratedDialog?.isOpen && !this.settingsDialog?.consumeCommand('save') && !this.closing && id && this.editing?.session.buffers.has(id)) void this.editing.save(id).catch(cause => this.shell.showError(normalizeError(cause, 'save'))); },
+      reload: () => {
+        if (!this.shell.canReload || this.closing || this.disposed || this.pickerPending || this.composing() ||
+            this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+        void this.reload();
+      },
       undo: () => this.history(false), redo: () => this.history(true),
+      find: () => this.search('find'), replace: () => this.search('replace'),
+      'zoom-in': () => this.zoom('zoom-in'), 'zoom-out': () => this.zoom('zoom-out'), 'zoom-reset': () => this.zoom('zoom-reset'),
       pin: () => {
         if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand('pin')) return;
         const active = this.store.getSnapshot().activeDocumentId;
@@ -285,16 +317,53 @@ export class AppController {
     this.commands.configureLinks({
       begin: () => { this.beginNavigationIntent(); },
       resolve: (operation, current) => this.resolveLinkedDocument(operation, current),
+      revealLine: (document, line) => this.revealLinkedLine(document, line),
       ...(this.options.bulk?.link?{resolveIntent:(readToken:string,linkId:string,gestureId:string,current:()=>boolean)=>this.resolveBulkLinkedDocument(readToken,linkId,gestureId,current)}:{}),
     });
     const keyboard = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === ',' && !event.defaultPrevented) {
         event.preventDefault(); this.commands.dispatch({ command: 'settings', operationId: crypto.randomUUID() }, 'keyboard'); return;
       }
-      if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowLeft' && !event.defaultPrevented && !document.querySelector('dialog[open]') && this.linkTrail.at(-1)?.target === this.store.getSnapshot().activeDocumentId) {
-        event.preventDefault(); void this.returnToLinkSource(); return;
+      if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.defaultPrevented
+        && !event.isComposing && !document.querySelector('dialog[open]') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const direction = event.key === 'ArrowLeft' ? -1 : 1;
+        if (this.fileNavigation) {
+          if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true],[role=textbox]')) return;
+          if (this.fileNavigation.target(direction)) { event.preventDefault(); this.navigateFile(direction); }
+        } else if (direction === -1 && this.linkTrail.at(-1)?.target === this.store.getSnapshot().activeDocumentId) {
+          event.preventDefault(); void this.returnToLinkSource();
+        }
+        return;
       }
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || this.closing) return;
+      if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented) return;
+      // Consume the WebView refresh shortcut even when document reload is unavailable.
+      if (event.metaKey !== event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'r') {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat && !event.isComposing && event.keyCode !== 229) {
+          this.commands.dispatch({ command: 'reload', operationId: crypto.randomUUID() }, 'keyboard');
+        }
+        return;
+      }
+      if (this.closing) return;
+      // Keep ⌃⌘F for the macOS window without a separate View menu item.
+      if (this.fullscreen && event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey &&
+          !event.isComposing && event.keyCode !== 229 && navigator.platform.startsWith('Mac') &&
+          (event.code === 'KeyF' || event.key.toLowerCase() === 'f')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat && this.initialized && !this.disposed && !this.composing() && !document.querySelector('dialog[open]')) {
+          this.fullscreen.toggleWindow();
+        }
+        return;
+      }
+      const shortcut = this.editing && (zoomShortcut(event) ?? searchShortcut(event));
+      if (shortcut) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!event.repeat || shortcut === 'zoom-in' || shortcut === 'zoom-out') {
+          this.commands.dispatch({ command: shortcut, operationId: crypto.randomUUID() }, 'keyboard');
+        }
+        return;
+      }
+      if (event.altKey) return;
       const key = event.key.toLowerCase();
       // WebView2 can deliver Ctrl+Q to the page instead of the native menu.
       // Closing the window still goes through the native close request gate.
@@ -303,14 +372,13 @@ export class AppController {
         if (!event.repeat) void this.options.requestWindowClose().catch(cause => this.shell.showError(normalizeError(cause, 'quit-shortcut')));
         return;
       }
-      if (key === 'f' && !event.shiftKey && this.editing && (event.target as Element)?.closest?.('.sidebar')) {
-        event.preventDefault(); this.editing.workspace.findCurrent(); return;
-      }
-      if (key === 'f' && !event.shiftKey && this.fullscreen?.state.active) { event.preventDefault(); const id = this.active()?.id; if (id) this.host.findPreview(id); return; }
       const editor = this.editing?.workspace.editor;
       const sourceHistory = editor?.mounted && editor.view.hasFocus && editor.view.dom.contains(document.activeElement) && !this.composing();
-      const command = key === 'o' && event.shiftKey && hasRecentGenerated ? 'recent-generated'
-        : key === 'f' && event.shiftKey && !event.isComposing && event.keyCode !== 229 ? 'listSearch' : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
+      const listSearch = options.listSearch && key === 'k' && event.metaKey && !event.ctrlKey &&
+        !event.shiftKey && !event.isComposing && event.keyCode !== 229;
+      const command = key === 'o' && event.shiftKey && openRecentGenerated ? 'recent-generated'
+        : listSearch ? 'listSearch'
+        : key === 'z' && sourceHistory ? (event.shiftKey ? 'redo' : 'undo') : key === 's' && !event.shiftKey && this.editing ? 'save' : key === 'o' && !event.shiftKey ? 'open' : key === 'w' && !event.shiftKey ? 'close' : key === 'p' && event.shiftKey ? 'pin' : null;
       if (command) {
         event.preventDefault();
         if (command === 'undo' || command === 'redo' || command === 'listSearch') event.stopImmediatePropagation();
@@ -340,7 +408,15 @@ export class AppController {
           windowWidth: window.innerWidth, windowHeight: window.innerHeight } });
       }, 150);
     };
-    const escapeFullscreen = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('dialog[open]') && this.fullscreen?.handleEscape()) { event.preventDefault(); event.stopImmediatePropagation(); } };
+    const escapeFullscreen = (event: KeyboardEvent) => {
+      const fullscreen = this.fullscreen;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          !fullscreen || document.querySelector('dialog[open]')) return;
+      const closedLayer = fullscreen.state.target && (this.share?.closeLayer() || this.shell.closeFloatingOutline());
+      if (!closedLayer && !fullscreen.handleEscape()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
     window.addEventListener('keydown', escapeFullscreen, true);
     this.cleanups.push(() => window.removeEventListener('keydown', escapeFullscreen, true));
     window.addEventListener('keydown', keyboard, true); window.addEventListener('resize', resize);
@@ -360,7 +436,6 @@ export class AppController {
       if (this.initialized && active?.lastError?.code === 'ADAPTER_UNAVAILABLE' && registry.has(active.kind)) void this.reload();
     }));
   }
-
   getSnapshot(): DocumentState { return this.store.getSnapshot(); }
   isInteractive(documentId: string, generation: number): boolean { return this.host.isInteractive(documentId, generation); }
   isRendererInteractive(documentId: string, generation: number): boolean { return this.host.isRendererInteractive(documentId, generation); }
@@ -370,8 +445,8 @@ export class AppController {
     let systemStart: Promise<void> | undefined;
     let systemListening: Promise<void> | undefined;
     try {
-      if (this.options?.editing?.desktop) {
-        const desktop = this.options.editing.desktop;
+      const desktop = this.options?.editing?.desktop;
+      if (desktop) {
         let listeningReady!: () => void, listeningFailed!: (cause: unknown) => void;
         systemListening = new Promise<void>((resolve, reject) => { listeningReady = resolve; listeningFailed = reject; });
         this.systemOpen = new SystemOpenCoordinator({ client: { ...desktop, onOpenAvailable: async (handler, onError) => {
@@ -386,21 +461,48 @@ export class AppController {
         systemStart = this.systemOpen.start(); void systemStart.catch(() => {});
       }
       const listeners = await Promise.allSettled([
-        this.options?.editing?.desktop ? Promise.resolve(() => {}) : this.client.onDrop(token => {
+        desktop ? Promise.resolve(() => {}) : this.client.onDrop(token => {
           const intent = this.beginNavigationIntent();
           if (!this.initialized) this.pendingDrops.push({ token, intent });
           else void this.acceptDrop(token, intent);
         }),
         this.client.onClose(id => { void this.requestClose(id); }),
         this.client.onCommand(intent => {
-          if (['open', 'recent-generated', 'close', 'pin', 'save', 'undo', 'redo', 'settings', 'listSearch'].includes(intent.command) && typeof intent.operationId === 'string') this.commands.dispatch(intent, 'native');
+          if (typeof intent.operationId !== 'string') return;
+          if (intent.command.startsWith('view-')) {
+            const command = intent.command as ViewCommand;
+            const allowed = this.viewGate.accept(intent, 'native') && this.initialized && !this.closing && !this.disposed &&
+              !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen && !document.querySelector('dialog[open]');
+            if (command === 'view-sidebar' || command === 'view-outline' || command === 'view-focus-mode') this.shell.viewCommand(command, allowed);
+            else this.editing?.workspace.viewCommand(command, allowed);
+            return;
+          }
+          if (this.commands.dispatch(intent, 'native')) return;
+          if (!this.closing && !this.disposed && !this.settingsDialog?.isOpen && !this.recentGeneratedDialog?.isOpen) this.editing?.workspace.menuCommand(intent);
         }),
       ]);
       for (const listener of listeners) if (listener.status === 'fulfilled') this.cleanups.push(listener.value);
       const failure = listeners.find(listener => listener.status === 'rejected');
       if (failure?.status === 'rejected') throw failure.reason;
       await systemListening;
-      const restored = await this.client.restoreSession();
+      const [restored, fullscreen] = await Promise.all([
+        this.client.restoreSession(), desktop && import('./reading-fullscreen'),
+      ]);
+      if (desktop && fullscreen && this.editing) {
+        const editing = this.editing;
+        this.fullscreen = fullscreen.createReadingFullscreen({
+          root: this.root, reader: this.host, client: desktop, state: () => this.store.getSnapshot(),
+          closeLayers: () => {
+            this.share?.closeTransient(); this.host.closeFind();
+            while (editing.workspace.closeTopLayer()) { /* Close transient layers before full screen exit. */ }
+          },
+          onState: status => {
+            this.shell.setFullscreen(status);
+            if (status.phase === 'normal' && this.initialized && !this.closing) void this.systemOpen?.drain();
+          },
+          onError: cause => this.shell.showError(normalizeError(cause, 'fullscreen')),
+        });
+      }
       const state = restoreDocumentState(restored.snapshot, restored.references);
       const emptyLayout = state.documents.length || restored.snapshot.revision > 0 ? state.layout : defaultLayout(window.innerWidth);
       this.store = new DocumentStore({ ...state, layout: emptyLayout });
@@ -418,7 +520,10 @@ export class AppController {
         for(let i=0;i<this.navigationIntent;i++)this.bulk.newNavigationIntent();
       }
       this.store.subscribe((snapshot, action) => this.changed(snapshot, action));
+      this.fileNavigation?.visit(this.store.getSnapshot().activeDocumentId);
       this.initialized = true; this.shell.setInitialized(true); this.shell.render(this.store.getSnapshot());
+      const shareReady = this.options.share && this.mountShare(this.options.share).catch(() =>
+        this.shell.showNotice(messageRef('error.adapter_unavailable')));
       if (restored.warning) this.shell.showError(restored.warning);
       if(restored.bulk){
         if(!this.bulk||!validateBulk('bulkProgress',restored.bulk.progress)||restored.bulk.progress.origin!=='session'
@@ -427,17 +532,29 @@ export class AppController {
         this.restoreBulkDocuments.set(restored.bulk.progress.batchId,restored.bulk.documentIds);
         const active=this.active();
         if(active?.registrationPending)this.store.dispatch({type:'RELOAD',documentId:active.id});
-        await this.acceptBulk(restored.bulk.progress,this.navigationIntent);
+        try {
+          await this.acceptBulk(restored.bulk.progress, this.navigationIntent);
+        } finally {
+          // A cancelled batch may never publish a segment. Even a failed
+          // checkpoint or retirement must release readers waiting for it.
+          this.restoreBulkDocuments.delete(restored.bulk.progress.batchId);
+          if (!this.disposed) {
+            this.store.dispatch({ type: 'RESTORE_FINISHED', error: readerError('FILE_NOT_READABLE', 'restore-batch', { retryable: true }) });
+            this.resumeRegisteredReader();
+          }
+        }
       }
       if (this.options.appUpdater) void import('./app-update').then(({ AppUpdate }) => {
         if (this.disposed) return;
-        this.appUpdate = new AppUpdate(this.root);
+        this.appUpdate = new AppUpdate(() => this.settingsDialog?.updatePreferences?.refresh());
         this.appUpdate.setClosing(this.closing);
         return this.appUpdate.start();
       }).catch(cause => console.error('QuickFile update initialization', cause));
-      restoredReady?.(); await systemStart; await this.fullscreen?.start();
+      restoredReady?.(); await systemStart;
+      // Start the restored document before an already-fullscreen window requests focus.
       const active = this.active();
       if (active && this.store.getSnapshot().generation === 0 && !this.store.getSnapshot().pending) this.store.dispatch({ type: 'RELOAD', documentId: active.id });
+      await this.fullscreen?.start(); await shareReady;
       for (const { token, intent } of this.pendingDrops.splice(0)) void this.acceptDrop(token, intent);
       if (this.options.previewHistory) {
         const [{ PreviewHistoryCoordinator }, native] = await Promise.all([import('./preview-history-coordinator'), this.options.previewHistory()]);
@@ -458,6 +575,22 @@ export class AppController {
       // Preserve the native failure instead of overwriting an un-restored disk session.
       this.shell.showNotice(messageRef('app.sessionUnavailable'));
     }
+  }
+
+  private async mountShare(dependencies: NonNullable<AppControllerOptions['share']>): Promise<void> {
+    const [{ mountShare }, share] = await Promise.all([
+      import('../share/mount'), typeof dependencies === 'function' ? dependencies() : dependencies,
+    ]);
+    if (this.disposed) return;
+    const mounted = mountShare({
+      slots: this.shell.shareSlots(),
+      snapshot: () => this.store.getSnapshot(),
+      active: () => this.initialized && !this.closing ? this.active() : undefined,
+      session: this.editing?.session,
+      canConfirm: () => !this.closing && !this.disposed,
+    }, share);
+    this.share = mounted;
+    this.shell.setShare(this.share);
   }
 
   private async revealActiveDocument(): Promise<void> {
@@ -532,8 +665,29 @@ export class AppController {
   activate(documentId: string): Promise<void> {
     if (!this.initialized || this.closing) return Promise.resolve();
     const intent = this.beginNavigationIntent();
-    if (this.store.getSnapshot().activeDocumentId === documentId) return Promise.resolve();
-    return this.navigationReady(intent, () => { this.capture(); this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now() }); });
+    const state = this.store.getSnapshot();
+    if (state.activeDocumentId === documentId) {
+      // Confirming the current row should not remount a live editor or restart a pending read.
+      if (state.pending?.mode !== 'reload') {
+        this.readingOpen = { generation: state.generation, mode: 'reveal' };
+        this.settleReadingOpen();
+      }
+      return Promise.resolve();
+    }
+    return this.navigationReady(intent, () => {
+      this.capture();
+      this.store.dispatch({ type: 'ACTIVATE', documentId, at: Date.now(), sidebarOnReady: 'reveal' });
+    });
+  }
+  private navigateFile(direction: -1 | 1): void {
+    const history = this.fileNavigation, id = history?.target(direction);
+    if (!this.initialized || this.closing || !history || !id) return;
+    void this.navigationReady(this.beginNavigationIntent(), () => {
+      if (history.target(direction) !== id || !documentEntry(this.store.getSnapshot(), id)) return;
+      this.capture();
+      history.move(direction);
+      this.store.dispatch({ type: 'ACTIVATE', documentId: id, at: Date.now(), sidebarOnReady: 'reveal' });
+    });
   }
   async returnToLinkSource(): Promise<void> {
     if (!this.initialized || this.closing) return;
@@ -582,6 +736,15 @@ export class AppController {
       });
     });
   }
+  private search(command: SearchCommand): void {
+    if (this.closing || this.disposed || this.settingsDialog?.isOpen || this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+    this.editing?.workspace.findCurrent(command);
+  }
+  private zoom(command: ZoomCommand): void {
+    if (!this.initialized || this.closing || this.disposed || this.composing() || this.settingsDialog?.isOpen ||
+        this.recentGeneratedDialog?.isOpen || document.querySelector('dialog[open]')) return;
+    this.editing?.workspace.zoom(command);
+  }
   private history(redo: boolean): void {
     if (this.recentGeneratedDialog?.isOpen || this.settingsDialog?.consumeCommand(redo ? 'redo' : 'undo')) return;
     const editor = this.editing?.workspace.editor;
@@ -619,6 +782,11 @@ export class AppController {
   private reloadDocument(target: string, discardVersion?: BufferVersion): Promise<void> {
     const intent = this.navigationIntent;
     if (this.closing) return Promise.resolve();
+    const entry = this.active();
+    if (entry?.id === target && !entry.fileRef && !entry.registrationPending &&
+      (entry.lastError?.code === 'FILE_NOT_READABLE' || entry.lastError?.code === 'FILE_FORBIDDEN')) {
+      return this.reselect(true);
+    }
     return this.queue(async () => {
       if (!this.initialized || this.closing || intent !== this.navigationIntent) return;
       await this.waitComposition(); if (this.fullscreen && !await this.fullscreen.exit('reload')) return;
@@ -679,8 +847,25 @@ export class AppController {
   }
 
   private beginNavigationIntent(): number {
+    this.shell.stopReveal();
+    this.readingOpen = undefined;
     this.pendingBulkNotice=undefined;
     this.commands.invalidateLinks();this.bulk?.newNavigationIntent(); return ++this.navigationIntent;
+  }
+
+  // Repeated ready events (e.g. after editing) must not replay an open.
+  private settleReadingOpen(): void {
+    const open = this.readingOpen;
+    if (!open || this.disposed) return;
+    const { activeDocumentId, generation, pending } = this.store.getSnapshot();
+    if (this.shell.draggingDocument || pending || !activeDocumentId || generation !== open.generation) return;
+    this.readingOpen = undefined;
+    if (this.active()?.status !== 'ready') return;
+    if (open.mode === 'promote') {
+      // Dispatch renders the projected order synchronously, including virtual rows.
+      this.store.dispatch({ type: 'PROMOTE_READING', documentId: activeDocumentId, generation });
+    }
+    this.shell.ensureDocumentVisible(activeDocumentId, 'smooth', open.focusFrom === document.activeElement);
   }
 
   private saveBulkCheckpoint(value:BulkPublicationCheckpoint):void {
@@ -719,8 +904,14 @@ export class AppController {
     }
     const ids=this.restoreBulkDocuments.get(progress.batchId);
     if(ids)for(const failure of segment.failures){const id=ids[segment.globalInputOffset+failure.inputIndex];if(id)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:failure.error});}
-    const active=this.active();
-    if(active&&this.registrationWaiting===active.id&&!active.registrationPending){this.registrationWaiting=null;this.store.dispatch({type:'RELOAD',documentId:active.id});}
+    this.resumeRegisteredReader();
+  }
+  private resumeRegisteredReader(): void {
+    const active = this.active();
+    if (active && this.registrationWaiting === active.id && !active.registrationPending) {
+      this.store.dispatch({ type: 'RELOAD', documentId: active.id });
+      this.registrationWaiting = null;
+    }
   }
   private acceptBulk(progress:BulkProgress,navigation:number,freshPicker=false,canContinue?:()=>boolean):Promise<void> {
     if(!this.bulk||this.closing||this.settingsDialog?.isOpen)return Promise.resolve();
@@ -755,8 +946,6 @@ export class AppController {
         if(canContinue&&!canContinue())await this.bulk!.cancel(progress.batchId);
         await running;
       }
-      const restoreIds=this.restoreBulkDocuments.get(progress.batchId);
-      if(restoreIds){for(const id of restoreIds){if(documentEntry(this.store.getSnapshot(),id)?.registrationPending)this.store.dispatch({type:'RESTORE_REGISTRATION_FAILED',documentId:id,error:readerError('CANCELLED','restore-batch',{retryable:true})});}this.restoreBulkDocuments.delete(progress.batchId);}
       this.bulkSeen.add(progress.batchId);
       // Notices never hold a batch/close behind renderer work. An existing
       // host event may restore the latest notice after the reader changes.
@@ -801,17 +990,31 @@ export class AppController {
       // A stale successful batch still joins the list and renews registration
       // owners. Only an empty reader needs a fallback selection for a valid
       // nonempty session; that fallback must not reclaim the user's focus.
-      const activate = current || this.store.getSnapshot().activeDocumentId === null;
+      const before = this.store.getSnapshot();
+      const activate = current || before.activeDocumentId === null;
       if (activate) this.capture();
-      this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate });
+      const focus = document.activeElement;
+      const { activeDocumentId, generation } = this.store.dispatch({ type: 'REGISTER_BATCH', batch, at: Date.now(), activate,
+        sidebarOnReady: current ? 'promote' : undefined });
+      // Only a new picker/drop row inherits focus, and only if the user has not moved it.
+      if (current && this.readingOpen?.generation === generation && !documentEntry(before, activeDocumentId)
+          && focus && !focus.closest('.renderer-mount')) this.readingOpen.focusFrom = focus;
       for (const { document } of batch.successes) {
         const entry = this.store.getSnapshot().documents.find(entry => entry.id === document.id);
         if (entry) await this.editing?.session.adopt(entry);
       }
-      if (current) this.shell.focusDocument(this.store.getSnapshot().activeDocumentId);
     }
     if (batch.failures.length) this.shell.showNotice(messageRef('app.openFailures', { details:
       batch.failures.map(item => `${item.displayName ?? item.inputIndex + 1}: ${item.error.code}`).join('; ') }));
+  }
+
+  private async revealLinkedLine(document: RegisteredDocument, line: number): Promise<void> {
+    const intent = this.navigationIntent, { generation } = this.store.getSnapshot();
+    await this.readerTask;
+    if (this.disposed || this.closing || intent !== this.navigationIntent || generation !== this.store.getSnapshot().generation
+      || this.active()?.id !== document.id || !this.host.isInteractive(document.id, generation)) return;
+    this.editing?.workspace.revealSourceLine(line);
+    if (document.kind === 'markdown') await this.host.navigate({ kind: 'markdown', blockId: '', sourceLine: line - 1 });
   }
 
   private resolveLinkedDocument(operation: () => Promise<RegisteredDocument>, current: () => boolean): Promise<RegisteredDocument> {
@@ -826,7 +1029,7 @@ export class AppController {
       // Resolve, accept or reclaim while holding the same queue as close/reselect.
       // No store adoption can race the release await or an earlier close flush.
       await this.commitBatch({ successes: [{ inputIndex: 0, document }], failures: [] }, this.navigationIntent);
-      if (origin && origin !== document.id && this.store.getSnapshot().activeDocumentId === document.id) {
+      if (!this.fileNavigation && origin && origin !== document.id && this.store.getSnapshot().activeDocumentId === document.id) {
         this.linkTrail?.push({ source: origin, target: document.id }); if (this.linkTrail?.length > 100) this.linkTrail.shift(); if (this.linkTrail) this.updateLinkSource();
       }
       return document;
@@ -851,7 +1054,7 @@ export class AppController {
         if(!row)throw new ReaderFailure(segment?.failures[0]?.error??readerError('CANCELLED','document-link'));
         const document=documentEntry(this.store.getSnapshot(),row.document.id);
         if(!document||document.registrationId!==row.document.registrationId||document.fileRef!==row.document.fileRef)throw new ReaderFailure(readerError('BULK_PUBLICATION_RECOVERY','document-link'));
-        if(origin&&origin!==document.id&&this.store.getSnapshot().activeDocumentId===document.id){this.linkTrail.push({source:origin,target:document.id});if(this.linkTrail.length>100)this.linkTrail.shift();this.updateLinkSource();}
+        if(!this.fileNavigation&&origin&&origin!==document.id&&this.store.getSnapshot().activeDocumentId===document.id){this.linkTrail.push({source:origin,target:document.id});if(this.linkTrail.length>100)this.linkTrail.shift();this.updateLinkSource();}
         return {...row.document,language:row.document.language as RegisteredDocument['language']};
       }finally{if(this.linkedPublication===publication)this.linkedPublication=undefined;}
     });
@@ -876,14 +1079,36 @@ export class AppController {
     if (state.activeDocumentId && viewState) this.store.dispatch({ type: 'VIEW_CHANGED', documentId: state.activeDocumentId, generation: state.generation, viewState });
   }
   private changed(state: DocumentState, action: DocumentAction): void {
+    if (action.type === 'LOAD_FAILED' ||
+        ((action.type === 'MOVE_DOCUMENT' || action.type === 'TOGGLE_PIN') && action.documentId === state.activeDocumentId)) {
+      this.readingOpen = undefined;
+    }
     if(this.pendingBulkNotice&&(this.pendingBulkNotice.documentId!==state.activeDocumentId||this.pendingBulkNotice.generation!==state.generation))this.pendingBulkNotice=undefined;
     if (!this.closing) this.watchDocument(documentEntry(state, state.activeDocumentId));
-    if (action.type !== 'VIEW_CHANGED') this.shell.render(state);
+    if (action.type !== 'VIEW_CHANGED') this.shell.render(state, action.type === 'PROMOTE_READING');
     this.shell.searchMembershipChanged(action.type);
-    if (this.linkTrail) this.updateLinkSource();
+    const history = this.fileNavigation;
+    if (history) {
+      if (action.type === 'CLOSE') history.replace(action.documentId, null);
+      if (action.type === 'RESELECT_MERGE') history.replace(action.sourceId, action.document.id);
+      if (action.type !== 'VIEW_CHANGED') {
+        history.visit(state.activeDocumentId);
+        const name = (direction: -1 | 1) => documentEntry(state, history.target(direction) ?? null)?.displayName;
+        this.shell.setFileNavigation(name(-1), name(1));
+      }
+    } else if (this.linkTrail) this.updateLinkSource();
     if (!this.bulkPublishing && persisted.has(action.type)) this.coordinator?.updateLazy(() => sessionContent(state), action.type === 'VIEW_CHANGED' ? 'view' : 'immediate');
+    if (action.type === 'LOAD_READY') this.settleReadingOpen();
     if (['ACTIVATE', 'NAVIGATE_ADJACENT', 'REGISTER_BATCH', 'CLOSE', 'RESELECT_MERGE', 'RELOAD', 'PREVIEW_RECEIVED'].includes(action.type)) {
       if (this.closing || state.generation <= this.hostGeneration) return;
+      if (action.type === 'RELOAD' && this.registrationWaiting === action.documentId && this.readingOpen) {
+        // The user selected a restored row while its registration was still pending.
+        this.readingOpen.generation = state.generation;
+      } else {
+        // Arrow navigation already reveals the row synchronously, before the read finishes.
+        const mode = action.type === 'ACTIVATE' || action.type === 'REGISTER_BATCH' ? action.sidebarOnReady : undefined;
+        this.readingOpen = mode ? { generation: state.generation, mode } : undefined;
+      }
       this.hostGeneration = state.generation;
       const active = this.active();
       if (state.pending?.mode !== 'reload') this.shell.resetReader();
@@ -922,7 +1147,9 @@ export class AppController {
     if (status === 'changed' || status === 'unavailable') this.shell.searchDiskChanged(id);
     const editing = this.editing; if (!editing) return;
     editing.diagnostics.remove(id, 'system', 'external-update');
-    if (status === 'ready') return;
+    // Neither paged HTML nor a PDF waiting for its first disk revision has
+    // an edit to finish. Keep the pending watch without a false conflict.
+    if (status === 'ready' || (status === 'deferred' && (editing.isPaged(id) || documentEntry(this.store.getSnapshot(), id)?.kind === 'pdf'))) return;
     const identity = editing.diagnostics.currentIdentity(id, 'system') ?? { documentId: id, category: 'system' as const };
     const uncertain = editing.session.hasUncertainOwnership(id);
     const key = uncertain ? 'external.ownershipUncertain' : status === 'changed' ? 'external.changed' : status === 'retained' ? 'external.retained' : status === 'checking' ? 'external.checking' : status === 'deferred' ? 'external.deferred' : 'external.unavailable';
@@ -977,11 +1204,11 @@ export class AppController {
   private currentClose(requestId: string, epoch: number): boolean {
     return !this.disposed && this.closing && requestId === this.closeRequestId && epoch === this.closeEpoch;
   }
-  private async closeWait<T>(task: Promise<T>, operationId: string): Promise<T> {
+  private async closeWait<T>(task: Promise<T>, operationId: string, timeoutMs = 6000): Promise<T> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([task, new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new ReaderFailure(readerError('WINDOW_IPC_TIMEOUT', operationId, { retryable: true }))), 6000);
+        timeout = setTimeout(() => reject(new ReaderFailure(readerError('WINDOW_IPC_TIMEOUT', operationId, { retryable: true }))), timeoutMs);
       })]);
     } finally { if (timeout) clearTimeout(timeout); }
   }
@@ -1035,7 +1262,7 @@ export class AppController {
     this.closePreviewCleanup = undefined; this.closeCleanup = undefined;
     this.closeReaderBarrier = this.readerTask;
     this.settingsSessionOnly = false;
-    this.closing = true; this.appUpdate?.setClosing(true); this.systemOpen?.pause();
+    this.closing = true; this.share?.setClosing(true); this.appUpdate?.setClosing(true); this.systemOpen?.pause();
     try {
       await this.stopBulk(requestId);
       await this.waitComposition();
@@ -1060,7 +1287,8 @@ export class AppController {
           const choice = await this.chooseSettingsExit(requestId, epoch);
           this.settingsSessionOnly = choice === 'session';
           return choice;
-        }, this.settingsDialog?.updatePreferences, run => this.waitCloseSettings(requestId, epoch, run));
+        }, [this.settingsDialog?.updatePreferences, this.settingsDialog?.sharePreferences],
+        run => this.waitCloseSettings(requestId, epoch, run));
         if (!this.currentClose(requestId, epoch)) return;
         if (decision === 'cancel') { await this.cancelEditingClose(requestId); return; }
       }
@@ -1082,7 +1310,7 @@ export class AppController {
       label: messageRef('exit.cancel'),
       action: () => { if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId); },
     }]);
-    // The write belongs to SettingsService/UpdatePreferences. The deadline and epoch belong to this quit.
+    // Preference stores own their writes. The deadline and epoch belong to this quit.
     const result = await this.closeWait(run(), 'close-preparation-settings');
     if (!this.currentClose(requestId, epoch)) throw new DOMException('Superseded settings exit', 'AbortError');
     this.shell.hideExit();
@@ -1102,14 +1330,15 @@ export class AppController {
   private nativeCloseIntent(requestId: string, exit: boolean): Promise<void> {
     const sessionRevision = this.coordinator?.committedRevision;
     const settings = this.options.settingsRuntime?.snapshot();
-    const preferenceRevision = this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision
-      ?? this.appUpdate?.preferenceRevision;
+    const revisions = [this.settingsDialog?.updatePreferences?.snapshot().confirmed?.revision,
+      this.appUpdate?.preferenceRevision].filter((value): value is number => value !== undefined);
+    const preferenceRevision = revisions.length ? Math.max(...revisions) : undefined;
     let proof: UpdateCloseProof | undefined;
     if (exit && this.closeCommitFence?.requestId === requestId && !this.settingsSessionOnly
       && settings?.status === 'saved' && sessionRevision !== undefined && preferenceRevision !== undefined) {
       proof = { sessionRevision, settingsRevision: settings.committed.revision, preferenceRevision };
     }
-    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close');
+    return this.closeWait(this.client.finishClose(requestId, exit, proof, exit && this.settingsSessionOnly), 'finish-close', proof ? 120_000 : 6000);
   }
   private committedCloseCleanup(): Promise<void> {
     // Retain the actual work across deadlines/retries. A timeout never acknowledges cleanup.
@@ -1173,7 +1402,7 @@ export class AppController {
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;
       this.closeFreeze?.(); this.closeFreeze = undefined;
-      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit();
+      this.closing = false; this.appUpdate?.setClosing(false); this.shell.setClosing(false); this.shell.hideExit(); this.share?.setClosing(false);
       const active = this.active();
       if (!this.external) this.watchDocument(active);
       const refresh = !!this.closePreviewCleanup || this.hostGeneration < this.store.getSnapshot().generation
@@ -1208,6 +1437,7 @@ export class AppController {
     if (this.editing) return this.requestEditingClose(requestId);
     if (this.closing) return;
     this.closing = true;
+    this.share?.setClosing(true);
     this.shell.showExit(messageRef('exit.savingPosition'), []);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -1220,7 +1450,7 @@ export class AppController {
       this.shell.showExit(messageRef('exit.sessionFailed'), [
         { label: messageRef('exit.retrySave'), action: () => { this.closing = false; void this.requestClose(requestId); } },
         { label: messageRef('exit.cancel'), action: () => { void this.client.finishClose(requestId, false).then(() => {
-          this.closing = false; this.shell.hideExit();
+          this.closing = false; this.shell.hideExit(); this.share?.setClosing(false);
         }).catch(cause => this.shell.showError(normalizeError(cause, 'cancel-close'))); } },
         { label: messageRef('exit.now'), action: () => { void this.client.finishClose(requestId, true).then(() => this.host.dispose()); } },
       ]);

@@ -39,8 +39,7 @@ fn shell_result(result: i32) -> io::Result<()> {
     }
 }
 
-pub fn reveal(path: &Path) -> io::Result<()> {
-    let _apartment = Apartment::initialize()?;
+fn shell_name(path: &Path) -> Vec<u16> {
     let mut name: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
     // The Shell uses DOS/UNC parsing names. Preserve the original UTF-16.
     if let Some(Component::Prefix(prefix)) = path.components().next() {
@@ -56,6 +55,72 @@ pub fn reveal(path: &Path) -> io::Result<()> {
             _ => {}
         }
     }
+    name
+}
+
+pub fn copy_file(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    expected: u32,
+    path: &Path,
+) -> io::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::GlobalFree,
+        System::{
+            DataExchange::{
+                CloseClipboard, EmptyClipboard, GetClipboardSequenceNumber, OpenClipboard,
+                SetClipboardData,
+            },
+            Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE},
+            Ole::CF_HDROP,
+        },
+        UI::Shell::DROPFILES,
+    };
+    let mut name = shell_name(path);
+    name.push(0); // File lists end with a second NUL.
+    let header = DROPFILES {
+        pFiles: size_of::<DROPFILES>() as u32,
+        fWide: 1,
+        ..Default::default()
+    };
+    // SAFETY: The allocation fits the header followed by the UTF-16 list. The
+    // clipboard takes ownership only on a successful SetClipboardData call.
+    unsafe {
+        let memory = GlobalAlloc(
+            GMEM_MOVEABLE,
+            size_of::<DROPFILES>() + name.len() * size_of::<u16>(),
+        );
+        if memory.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let data = GlobalLock(memory).cast::<DROPFILES>();
+        if data.is_null() {
+            GlobalFree(memory);
+            return Err(io::Error::other("Clipboard allocation failed"));
+        }
+        data.write(header);
+        data.add(1)
+            .cast::<u16>()
+            .copy_from_nonoverlapping(name.as_ptr(), name.len());
+        GlobalUnlock(memory);
+        if OpenClipboard(hwnd) == 0 {
+            GlobalFree(memory);
+            return Err(io::Error::other("Clipboard unavailable"));
+        }
+        let copied = GetClipboardSequenceNumber() == expected
+            && EmptyClipboard() != 0
+            && !SetClipboardData(CF_HDROP.into(), memory).is_null();
+        CloseClipboard();
+        if !copied {
+            GlobalFree(memory);
+            return Err(io::Error::other("File copy failed"));
+        }
+    }
+    Ok(())
+}
+
+pub fn reveal(path: &Path) -> io::Result<()> {
+    let _apartment = Apartment::initialize()?;
+    let name = shell_name(path);
     let mut item = null_mut();
     shell_result(unsafe {
         SHParseDisplayName(name.as_ptr(), null_mut(), &mut item, 0, null_mut())

@@ -3,7 +3,6 @@ import type { DocumentAction, DocumentState, ReadingOrder } from '../app/documen
 import { uiText } from '../i18n/app';
 import { setButtonIcon } from './icons';
 import type { SidebarListModel } from './sidebar-list-model';
-export { SidebarMenu } from './sidebar-menu';
 
 interface ScrollAnchor { id: string | null; top: number; delta: number }
 interface Options {

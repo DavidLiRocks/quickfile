@@ -1,4 +1,8 @@
 fn main() {
+    // Tauri embeds the ICNS in the macOS dev binary via a generated cache file.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=icons/icon.icns");
+    }
     println!("cargo:rerun-if-env-changed=QUICKFILE_UPDATE_PUBLIC_KEY");
     if std::env::var_os("CARGO_FEATURE_UPDATER_FIXTURE").is_some() {
         for name in ["QUICKFILE_FIXTURE_ROOT", "QUICKFILE_FIXTURE_ORIGIN", "QUICKFILE_FIXTURE_PUBLIC_KEY"] {
@@ -6,9 +10,21 @@ fn main() {
         }
     }
     let mut commands = vec![
+        "sync_editor_menu",
+        "sync_file_menu",
+        "sync_search_menu",
+        "sync_view_menu",
+        "pick_editor_image",
         "next_preview_history",
         "claim_preview_history",
         "ack_preview_history",
+        "discover_share_targets",
+        "share_target_icon",
+        "prepare_share",
+        "submit_share",
+        "get_share_status",
+        "share_open_wechat_settings",
+        "share_wechat_service_available",
         "start_list_search",
         "append_list_search_targets",
         "cancel_list_search",
@@ -36,13 +52,20 @@ fn main() {
         "reselect_document",
         "release_document",
         "reveal_document",
+        "copy_document_file",
         "resolve_resource",
         "read_resource_bytes",
         "create_html_preview",
         "close_html_preview",
+        "print_html_preview",
         "restore_session",
         "save_session",
         "finish_close",
+        "publish_update_window",
+        "read_update_window",
+        "layout_update_window",
+        "update_window_action",
+        "dismiss_app_update",
         "start_app_updater",
         "read_update_state",
         "check_app_update",
@@ -58,6 +81,7 @@ fn main() {
     ];
     const PRODUCT_TEXT: &[&str] = &[
         "begin_text_read",
+        "read_html_page",
         "retain_text_baseline",
         "release_text_baseline",
         "transfer_text_baseline",
@@ -68,6 +92,8 @@ fn main() {
         "commit_document_save",
         "abort_document_save",
         "get_document_save_result",
+        "list_document_history",
+        "read_document_history",
         "list_pending_open_events",
         "ack_open_event",
         "set_reader_fullscreen",
@@ -84,16 +110,23 @@ fn main() {
         "list_association_handlers",
         "set_file_association",
         "read_html_folder_rules",
+        "retry_html_folder_agent",
         "set_html_folder_mode",
         "add_html_folder",
         "remove_html_folder",
         "open_html_background_settings",
         "read_app_settings",
         "write_app_settings",
+        "read_share_preferences",
+        "write_share_preferences",
         "read_update_preferences",
         "write_update_preferences",
         "get_system_languages",
         "show_main_window",
+        "publish_settings_window",
+        "read_settings_window",
+        "show_settings_window",
+        "settings_window_action",
     ];
     const NATIVE_TEST: &[&str] = &[
         "native_test_register",
@@ -112,8 +145,8 @@ fn main() {
     if native_test && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         commands.push("native_test_html_escape");
     }
-    // Tauri keeps generated command descriptors across feature switches. Prune only
-    // our known disabled commands so default artifacts cannot embed stale test ACL.
+    // Incremental builds retain Tauri command descriptors. Prune retired and
+    // disabled commands before Tauri collects permissions from previous builds.
     let generated = std::path::PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest directory"),
     )
@@ -121,7 +154,12 @@ fn main() {
     for command in NATIVE_TEST
         .iter()
         .copied()
-        .chain(["native_test_html_escape"])
+        .chain([
+            "native_test_html_escape",
+            "share_agent_read_result",
+            "share_agent_release_result",
+            "share_open_codex_chat",
+        ])
     {
         if !commands.contains(&command) {
             match std::fs::remove_file(generated.join(format!("{command}.toml"))) {

@@ -1,6 +1,9 @@
 //! Real OS notifications against isolated fixtures. No injected events.
 use crate::{
-    active_watch::{ActiveFileWatchService, AuthorizedWatchTarget, WatchError, RECEIPT_CAPACITY},
+    active_watch::{
+        watch_trace_elapsed, ActiveFileWatchService, AuthorizedWatchTarget, WatchError,
+        RECEIPT_CAPACITY,
+    },
     contracts03::*,
 };
 use std::{
@@ -8,7 +11,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
         mpsc, Arc,
     },
     thread,
@@ -37,18 +40,23 @@ fn same_value<T: serde::Serialize>(a: &T, b: &T) -> bool {
     serde_json::to_value(a).unwrap() == serde_json::to_value(b).unwrap()
 }
 
-fn run_isolated_watch_test(name: &str, sample: &str) -> bool {
+fn run_isolated_watch_test(name: &str, sample: &str, trace: &[(&str, &str)]) -> bool {
     const CHILD: &str = "QF_M03_2_WATCH_CHILD";
     if std::env::var(CHILD).as_deref() == Ok(name) {
         return false;
     }
     // Sample in a dedicated process so these measurements do not share native
     // notification streams or descriptor counts with the rest of the test suite.
-    let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", &format!("m03_watch_tests::{name}"), "--nocapture"])
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    child
+        .args([
+            "--exact",
+            &format!("m03_watch_tests::{name}"),
+            "--nocapture",
+        ])
         .env(CHILD, name)
-        .output()
-        .unwrap();
+        .envs(trace.iter().copied());
+    let output = child.output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -91,6 +99,12 @@ struct Harness {
 }
 impl Harness {
     fn new(entries: &[(&ActiveBinding, PathBuf)]) -> Self {
+        Self::with_hint_observer(entries, |_| {})
+    }
+    fn with_hint_observer(
+        entries: &[(&ActiveBinding, PathBuf)],
+        observe: impl Fn(&FileChangeHint) + Send + Sync + 'static,
+    ) -> Self {
         let paths: HashMap<_, _> = entries
             .iter()
             .map(|(b, p)| {
@@ -112,6 +126,7 @@ impl Harness {
                 AuthorizedWatchTarget::from_authorized_path(path.clone())
             },
             move |hint| {
+                observe(&hint);
                 let _ = tx.send(hint);
             },
         )
@@ -299,13 +314,28 @@ fn symlink_and_directory_are_unavailable_and_normal_recreation_recovers() {
 
 #[test]
 fn late_sets_stops_and_operation_replays_never_touch_new_binding() {
+    if run_isolated_watch_test(
+        "late_sets_stops_and_operation_replays_never_touch_new_binding",
+        "binding-switch sequence:",
+        &[("QF_M03_2_TIMING", "1"), ("QF_M03_2_TRACE", "1")],
+    ) {
+        return;
+    }
     let f = Fixtures::new();
-    let path_a = f.file("a.md");
+    let path_a = f.root.join("a.md");
     let path_b = f.file("b.md");
     let a = binding('a', 1);
     let b = binding('b', 3);
     let h = Harness::new(&[(&a, path_a.clone()), (&b, path_b.clone())]);
     let old = h.activate(&a);
+    let initial = h.snapshot();
+    assert!(matches!(initial.latest_hint, Some(Hint::Missing)));
+    // B is already on disk. Observe A's later creation through the native
+    // stream before starting B's watch, so the fixture is past setup events.
+    fs::write(&path_a, b"old bytes").unwrap();
+    let ready = h.wait(&old, initial.sequence.0);
+    assert!(matches!(ready.latest_hint, Some(Hint::Changed)));
+
     let stop = SetActiveWatchRequest {
         operation_id: id(),
         activation_epoch: Counter(2),
@@ -344,11 +374,15 @@ fn late_sets_stops_and_operation_replays_never_touch_new_binding() {
         WatchError("OPERATION_REUSED")
     );
     let before = h.quiet();
+    eprintln!("binding-switch A write at {:?}", watch_trace_elapsed());
     fs::write(path_a, b"background A").unwrap();
     thread::sleep(Duration::from_millis(450));
     assert_eq!(h.snapshot().sequence.0, before);
+    eprintln!("binding-switch B write at {:?}", watch_trace_elapsed());
     fs::write(path_b, b"foreground B").unwrap();
-    h.wait(&new, before);
+    let active = h.wait(&new, before);
+    assert!(matches!(active.latest_hint, Some(Hint::Changed)));
+    println!("binding-switch sequence: {before} -> {}", active.sequence.0);
 }
 
 #[test]
@@ -385,40 +419,72 @@ fn continuous_real_writes_are_coalesced_while_writes_continue() {
     if run_isolated_watch_test(
         "continuous_real_writes_are_coalesced_while_writes_continue",
         "continuous-write events=",
+        &[("QF_M03_2_TIMING", "1")],
     ) {
         return;
     }
     let f = Fixtures::new();
     let path = f.file("a.md");
     let a = binding('a', 1);
-    let h = Harness::new(&[(&a, path.clone())]);
+    let emitted = Arc::new(AtomicU64::new(0));
+    let observed = emitted.clone();
+    let h = Harness::with_hint_observer(&[(&a, path.clone())], move |hint| {
+        observed.store(hint.sequence.0, Ordering::Release);
+    });
     let handle = h.activate(&a);
     let before = h.quiet();
     h.hints.try_iter().for_each(drop);
-    // Keep the burst active until a hint arrives, even if the reader is delayed.
+    // Keep writing until the watcher emits a hint. The reader may be descheduled
+    // after emission and must not prolong the burst by delaying receipt.
     let (keep_writing, stop) = mpsc::channel::<()>();
     let writer_path = path.clone();
+    let trace_timing = std::env::var_os("QF_M03_2_TIMING").is_some();
+    let began = Instant::now();
     let writer = thread::spawn(move || {
-        for i in 0.. {
-            fs::write(&writer_path, format!("{i:08}")).unwrap();
-            thread::sleep(Duration::from_millis(45));
-            if i >= 31 && matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
-                break;
+        let interval = Duration::from_millis(45);
+        let mut next = began;
+        let mut writes = 0;
+        let mut longest_gap = Duration::ZERO;
+        let mut previous_write = began;
+        loop {
+            fs::write(&writer_path, format!("{writes:08}")).unwrap();
+            writes += 1;
+            let completed = Instant::now();
+            longest_gap = longest_gap.max(completed.duration_since(previous_write));
+            previous_write = completed;
+            if trace_timing {
+                eprintln!("watch timing write {writes} at {:?}", watch_trace_elapsed());
+            }
+            // Use scheduled deadlines so a late wake does not shift every
+            // later write and stretch the burst across more max-wait periods.
+            next += interval;
+            thread::sleep(next.saturating_duration_since(Instant::now()));
+            if writes >= 32
+                && (emitted.load(Ordering::Acquire) > before
+                    || matches!(stop.try_recv(), Err(mpsc::TryRecvError::Disconnected)))
+            {
+                return (writes, longest_gap);
             }
         }
     });
     let first = h.hints.recv_timeout(Duration::from_secs(4));
+    let first_wait = began.elapsed();
     drop(keep_writing);
-    writer.join().unwrap();
+    let (writes, longest_gap) = writer.join().unwrap();
     let first = first.expect("native hint never arrived during continuous writes");
     assert_eq!(first.binding, handle);
     assert!(first.sequence.0 > before);
 
+    let burst_end = h.quiet();
+    let events = burst_end - before;
+    assert!(
+        events <= 4,
+        "continuous writes were not merged: {events} burst hints for {writes} writes, first received after {first_wait:?}, longest write gap {longest_gap:?}",
+    );
     fs::write(path, b"after the burst").unwrap();
-    h.wait(&handle, first.sequence.0);
-    let after = h.quiet();
-    assert!(after - before <= 4, "one event per write was not merged");
-    println!("continuous-write events={}", after - before);
+    let later = h.wait(&handle, burst_end);
+    assert!(matches!(later.latest_hint, Some(Hint::Changed)));
+    println!("continuous-write events={events}");
 }
 
 #[test]
@@ -604,6 +670,7 @@ fn repeated_switch_stop_and_service_drop_release_native_descriptors() {
     if run_isolated_watch_test(
         "repeated_switch_stop_and_service_drop_release_native_descriptors",
         "fd-before=",
+        &[],
     ) {
         return;
     }

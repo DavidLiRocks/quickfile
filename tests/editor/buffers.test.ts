@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BufferStore, EDITOR_LIMITS } from '../../src/editor/buffers';
+import { decodeUtf8 } from '../../src/editor/eol';
 import { EditorSelection } from '@codemirror/state';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -11,6 +12,45 @@ const raw = (store: BufferStore, id = 'a') => {
 const open = (store: BufferStore, source = 'a\r\nb\nc\rd', id = 'a', writable = true) => store.open({ documentId: id, bytes: bytes(source), baseVersion: 'base-1', writable });
 
 describe('CM public transactions, EOL and unified history', () => {
+  it('switches previews and the current save baseline without losing draft identity, BOM or mixed EOL', () => {
+    const store = new BufferStore(), original = '\uFEFFa\r\nb\nc\rd';
+    open(store, original);
+    const archived = bytes('a\nb\nc\nd');
+    const stamp = store.captureVersion('a');
+    expect(store.selectedHistoryVersion('a')).toBeNull();
+    expect(store.applyHistoryText(stamp, { ...decodeUtf8(archived), byteLength: archived.length, version: 3 }).accepted).toBe(true);
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    expect(store.applyHistoryText(stamp)).toEqual({ accepted: false, reason: 'CONTENT_CHANGED' });
+    store.apply('a', { changes: { from: 0, insert: 'draft' } });
+    expect(store.selectedHistoryVersion('a')).toBeUndefined();
+    store.undo('a');
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    expect(store.applyHistoryText(store.captureVersion('a')).accepted).toBe(true);
+    expect(raw(store)).toBe(original);
+    expect(store.get('a').dirty).toBe(false);
+    store.undo('a');
+    expect(raw(store)).toBe('a\nb\nc\nd');
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    store.redo('a');
+    expect(store.selectedHistoryVersion('a')).toBeNull();
+    expect(raw(store)).toBe(original);
+  });
+  it('tracks switches between identical archives without adding undo steps', () => {
+    const store = new BufferStore(), archived = bytes('archived');
+    open(store, 'current');
+    const select = (version: number) => store.applyHistoryText(store.captureVersion('a'), {
+      ...decodeUtf8(archived), byteLength: archived.length, version,
+    });
+    expect(select(1).accepted).toBe(true);
+    const revision = store.get('a').revision;
+    expect(select(3).accepted).toBe(true);
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+    expect(store.get('a').revision).toBe(revision);
+    store.undo('a');
+    expect(raw(store)).toBe('current');
+    store.redo('a');
+    expect(store.selectedHistoryVersion('a')).toBe(3);
+  });
   it.each(['', 'a', 'a\n', 'a\r', 'a\r\n', '\uFEFF一\r\n二\n三\r四\t😀'])('round-trips UTF8/BOM/EOL without implicit final newline: %j', source => {
     const store = new BufferStore(); open(store, source); expect(raw(store)).toBe(source);
   });
@@ -81,6 +121,40 @@ describe('CM public transactions, EOL and unified history', () => {
   it('rejects an altered mutable byte payload at save acknowledgement', () => {
     const store = new BufferStore(); open(store, 'a'); const snapshot = store.captureSave('a'); snapshot.bytes[0] = 98;
     expect(() => store.acknowledgeSaved(snapshot, 'base-2')).toThrow('MUTATED_SAVE_SNAPSHOT'); expect(raw(store)).toBe('a');
+  });
+  it('edits and saves HTML at 50 MiB without using the shared text quota', () => {
+    const store = new BufferStore(), length = 50 * 1024 * 1024;
+    store.open({ documentId: 'page', baseVersion: 'v1', bytes: new Uint8Array(length).fill(97), writable: true, kind: 'html' });
+    expect(store.apply('page', { changes: { from: 0, insert: 'b' } })).toEqual({ accepted: false, reason: 'DOCUMENT_LIMIT' });
+    expect(store.apply('page', { changes: { from: 0, to: 1, insert: 'b' } }).accepted).toBe(true);
+    expect(store.undo('page').accepted).toBe(true);
+    expect(store.redo('page').accepted).toBe(true);
+    const snapshot = store.captureSave('page');
+    expect(snapshot.bytes.length).toBe(length);
+    expect(snapshot.bytes[0]).toBe(98);
+    store.acknowledgeSaved(snapshot, 'v2');
+    expect(store.get('page').dirty).toBe(false);
+    const archive = { text: 'prior', version: 1, byteLength: 5, eols: [], bom: false };
+    expect(store.applyHistoryText(store.captureVersion('page'), archive).accepted).toBe(true);
+    expect(store.get('page').state.doc.toString()).toBe('prior');
+    expect(store.undo('page').accepted).toBe(true);
+    expect(store.get('page').byteLength).toBe(length);
+    expect(store.get('page').dirty).toBe(false);
+  });
+  it('keeps large HTML read-only through permission changes and restores editing on a smaller reload', () => {
+    const store = new BufferStore();
+    const input = { documentId: 'page', baseVersion: 'v1', bytes: new Uint8Array(50 * 1024 * 1024 + 1).fill(120), writable: false, kind: 'html' } as const;
+    expect(() => store.open({ ...input, kind: 'markdown' })).toThrow('DOCUMENT_LIMIT');
+    expect(() => store.open({ ...input, writable: true })).toThrow('DOCUMENT_LIMIT');
+    const page = store.open(input);
+    expect(store.capturePreview('page').text.length).toBe(input.bytes.length);
+    store.setWritable('page', true);
+    expect(page.writable).toBe(false);
+    expect(store.apply('page', { changes: { from: 0, to: 1 } })).toEqual({ accepted: false, reason: 'READ_ONLY' });
+    expect(() => store.captureSave('page')).toThrow('READ_ONLY');
+    const replacement = store.prepareFromDisk({ ...input, baseVersion: 'v2', bytes: bytes('<p>Small</p>'), writable: true });
+    expect(store.replaceFromDisk(replacement, { expected: store.captureVersion('page') }).accepted).toBe(true);
+    expect(store.get('page').writable).toBe(true);
   });
   it('accepts exactly 5MiB and 50,000 lines, rejects entire overflow transactions', () => {
     const store = new BufferStore(); open(store, 'x'.repeat(5 * 1024 * 1024));

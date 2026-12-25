@@ -1,12 +1,26 @@
-# QuickFile 0.5.0 规格草案
+# QuickFile 0.5.0 specification
 
-本版首项规格是 **Share with**。用户可从当前文件或正文选区发起分享，把文件和补充消息交给本机消息应用或 Agent。
+**Share with** hands the saved file to a messaging app from the title bar. The user chooses the recipient and confirms sending in that app. Selecting text never starts a sharing flow. Document history works independently, including when sharing is off.
 
-| 需求 | 行为要求 | 验收 |
+[Milestone 0.5.0](https://github.com/DavidLiRocks/quickfile/milestone/2) · [Sharing tracker #77](https://github.com/DavidLiRocks/quickfile/issues/77) · [Scope change #215](https://github.com/DavidLiRocks/quickfile/issues/215) · [Technical plan](../../0.5/implementation/README.md)
+
+## Release goals
+
+| Goal | Scope and evidence |
+| --- | --- |
+| Reading and interface | Keep file actions in the title bar and preserve focus, navigation, zoom and editing. See the [design decisions](../../design-principles.md). |
+| Independent website | Retain the official website as a separate milestone goal. Website work has no dependency on file sharing. |
+| Platform support | Retain Windows and Linux as platform goals. Track [Windows x64](../windows/README.md) separately. Verify each messaging integration on its own platform before listing it as available. |
+| Message sharing | Preserve the opt-in [Beta](../0.4.1/README.md) and the [macOS file handoffs](../0.4.2/README.md). Keep one title-bar control and remove the selection entry point and all Agent integrations. |
+| Document history | Preserve ordinary save, preview, restore and read-only PDF history. Sharing cannot write back to the source or create a version. |
+
+## Requirements and acceptance
+
+| ID | Requirement | Acceptance cases |
 | --- | --- | --- |
-| F050-01 | [顶栏与正文选区入口](requirements.md#1-入口与选区) | [两个入口](acceptance.md#1-入口与上下文) |
-| F050-02 | [目标分组与安装检查](requirements.md#2-目标分组与安装检查) | [安装状态与目标能力](acceptance.md#2-目标发现) |
-| F050-03 | [通过消息应用发送](requirements.md#3-message) | [消息撰写与发送](acceptance.md#3-message) |
-| F050-04 | [在设置中控制 Agent 默认立即执行](requirements.md#4-agents) | [设置、对话交接与后台派发](acceptance.md#4-agents) |
+| F050-01 | [Title bar and opt-in](requirements.md#title-bar-and-opt-in) | [AC050-01 and 02](acceptance.md#entry-and-file-ownership) |
+| F050-02 | [Messaging app discovery](requirements.md#messaging-app-discovery) | [AC050-03](acceptance.md#discovery) |
+| F050-03 | [Saved-file handoff](requirements.md#saved-file-handoff) and [recovery](requirements.md#cancellation-and-recovery) | [AC050-02](acceptance.md#entry-and-file-ownership), [04](acceptance.md#message-handoff), [07 and 08](acceptance.md#recovery-and-isolation) |
+| F050-05 | [Document history](requirements.md#document-history) | [AC050-10 and 11](acceptance.md#document-history) |
 
-正文选区在首稿中按可复制的文本定义。各目标在 macOS 和 Windows 上的可交付能力，需要按系统、客户端版本和操作逐项验证。 [客户端验证清单](acceptance.md#6-客户端验证清单)
+F050-04 and AC050-05, 06 and 09 are retired. Their identifiers stay reserved for historical references. The [client matrix](../../0.5/implementation/04-platform-adapters.md) distinguishes implemented routes from outstanding candidate checks.

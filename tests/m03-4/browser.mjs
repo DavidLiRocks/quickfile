@@ -19,13 +19,13 @@ try {
       await page.waitForFunction(()=>!!window.m034); await page.evaluate(()=>window.m034.edit());
       const original=await page.evaluate(()=>window.m034.state()); assert.equal(original.text,'original draft');assert.equal(original.dirty,true);
       await page.locator('#open').click();await page.evaluate(()=>Promise.all([window.m034.dialog.open(),window.m034.dialog.open()]));
-      assert.equal(await page.locator('dialog[open]').count(),1);assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SELECT');
+      assert.equal(await page.locator('dialog[open]').count(),1);await expect(page.getByRole('radio',{name:'Auto'})).toBeFocused();
       assert.equal((await page.evaluate(()=>window.m034.counts())).before,1);attempt.checks.push('single modal and first theme focus');
       await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.tagName),'BUTTON');
-      await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SELECT');attempt.checks.push('Tab and Shift+Tab loop');
+      await page.keyboard.press('Tab');await expect(page.getByRole('radio',{name:'Auto'})).toBeFocused();attempt.checks.push('Tab and Shift+Tab loop');
       const modal = page.locator('dialog[open]');
       const general = modal.getByRole('tab', { name: 'General' });
-      const associations = modal.getByRole('tab', { name: 'File Associations' });
+      const associations = modal.getByRole('tab', { name: 'File associations' });
       const switchControl = modal.getByRole('switch', { name: 'Automatic updates' });
       await expect(switchControl).toBeEnabled();
       await expect(switchControl).toBeChecked();
@@ -45,7 +45,12 @@ try {
       await expect(switchControl).not.toBeChecked();
       await expect(switchControl).toBeEnabled();
       await expect(updateFailure).toBeHidden();
-      attempt.checks.push('automatic updates default on and retain confirmed value and focus pending write; retry confirms opt-out');
+      const connectionSelect = modal.getByRole('combobox', { name: 'Update connection' });
+      await expect(connectionSelect).toBeEnabled();
+      await expect(connectionSelect).toHaveValue('system');
+      await connectionSelect.selectOption('direct');
+      await expect(connectionSelect).toHaveValue('direct');
+      attempt.checks.push('automatic updates default on and retain confirmed value and focus pending write; retry confirms opt-out; update connection switches to direct');
 
       await general.focus();
       await page.keyboard.press('ArrowRight');
@@ -70,11 +75,12 @@ try {
       await page.keyboard.press('Escape');
       await expect(page.locator('#open')).toBeFocused();
       assert.equal((await page.evaluate(() => window.m034.associations())).reads.at(-1).aborted, true);
-      await page.evaluate(() => window.m034.update.external(true));
+      await page.evaluate(() => window.m034.update.external(true, 'direct'));
       await page.locator('#open').click();
       await expect(general).toHaveAttribute('aria-selected', 'true');
       await expect(switchControl).toBeEnabled();
       await expect(switchControl).toBeChecked();
+      await expect(connectionSelect).toHaveValue('direct');
       attempt.checks.push('keyboard tabs, injected panel controls, focus restoration, activation readback and cancellation');
       const locales=['en','zh-Hans','zh-Hant','ja','ko','de','fr','es','pt-BR','it','ru','ar','hi','id'];
       for(let i=0;i<20;i++) {

@@ -1,4 +1,4 @@
-import { copyViewState, type DocumentKind, type Fingerprint, type LayoutState, type ReadingGroup, type ViewState } from '../domain/document';
+import { copyViewState, PDF_MAX_ZOOM, PDF_MIN_ZOOM, ZOOM_PERCENTAGES, type DocumentKind, type Fingerprint, type LayoutState, type ReadingGroup, type ViewState } from '../domain/document';
 import { validLanguage, type CodeLanguage } from '../domain/file-types';
 import { ReaderFailure, readerError } from '../domain/errors';
 import { LIMITS } from '../domain/limits';
@@ -35,7 +35,7 @@ export type SessionContent = Omit<SessionSnapshot, 'revision'>;
 type RecordValue = Record<string, unknown>;
 const DOC_KEYS = ['id', 'fileRef', 'kind', 'pinnedAt', 'pinOrder', 'lastActivatedAt', 'lastActivatedOrder', 'fingerprint', 'viewState'];
 const POSITION_KEYS = ['sourceLine', 'sourceLineRatio', 'sourceX', 'preview', 'previewX', 'driver', 'syncEnabled'];
-const PREFERENCE_KEYS = ['mode', 'wrap', 'splitRatio', 'codePreviewFormatting'];
+const PREFERENCE_KEYS = ['mode', 'wrap', 'splitRatio', 'codePreviewFormatting', 'zoomPercent'];
 const LAYOUT_KEYS = ['sidebarVisible', 'outlineVisible', 'windowWidth', 'windowHeight'];
 
 function invalid(code = 'SESSION_CORRUPT'): never {
@@ -84,18 +84,18 @@ export function parseViewState(value: unknown, documentKind: DocumentKind): View
     const data = object(value, ['kind', 'page', 'pageRatio', 'zoom']);
     if (data.kind !== documentKind) return invalid();
     const zoom = object(data.zoom, ['mode', 'value']);
-    if (zoom.mode !== 'fit-width' && zoom.mode !== 'fixed') return invalid();
-    if (zoom.mode === 'fit-width' && zoom.value !== undefined) return invalid();
+    if (zoom.mode !== 'fit-width' && zoom.mode !== 'fit-page' && zoom.mode !== 'fixed') return invalid();
+    if (zoom.mode !== 'fixed' && zoom.value !== undefined) return invalid();
     return copyViewState({ kind: 'pdf', page: Math.min(LIMITS.pdfPages, integer(data.page, 1)), pageRatio: clamp(data.pageRatio),
-      zoom: zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, 0.5, 2) } : { mode: 'fit-width' } });
+      zoom: zoom.mode === 'fixed' ? { mode: 'fixed', value: clamp(zoom.value, PDF_MIN_ZOOM, PDF_MAX_ZOOM) } : { mode: zoom.mode } });
   }
   const data = object(value, ['kind', ...PREFERENCE_KEYS, ...(documentKind === 'html' ? ['anchor'] : POSITION_KEYS)]);
   if (data.kind !== documentKind || !['source', 'preview', 'split'].includes(data.mode as string)) return invalid();
-  const preferences = { mode: data.mode as 'source' | 'preview' | 'split', wrap: boolean(data.wrap),
+  const zoomPercent = data.zoomPercent === undefined ? 100 : ZOOM_PERCENTAGES.find(percent => percent === data.zoomPercent);
+  if (zoomPercent === undefined) return invalid();
+  const preferences = { mode: data.mode as 'source' | 'preview' | 'split', wrap: boolean(data.wrap), zoomPercent,
     splitRatio: clamp(data.splitRatio), codePreviewFormatting: boolean(data.codePreviewFormatting) };
-  // Historical sessions stored wrap=true for HTML. HTML source is always a
-  // horizontal code viewport; restoring that old setting must not re-enable it.
-  if (documentKind === 'html') return copyViewState({ kind: 'html', anchor: anchor(data.anchor), ...preferences, wrap: false });
+  if (documentKind === 'html') return copyViewState({ kind: 'html', anchor: anchor(data.anchor), ...preferences });
   if (data.driver !== 'source' && data.driver !== 'preview') return invalid();
   return copyViewState({ kind: documentKind, sourceLine: Math.min(LIMITS.textLines - 1, integer(data.sourceLine)),
     sourceLineRatio: clamp(data.sourceLineRatio), sourceX: nonnegative(data.sourceX), preview: anchor(data.preview),
@@ -189,7 +189,7 @@ export function parseSessionSnapshot(value: unknown, migrationAt?: number): Sess
   const pinnedSet = new Set(pinnedIds), readingSet = new Set(readingIds);
   if (ordered.length !== ids.size || new Set(ordered).size !== ordered.length || ordered.some(id => !ids.has(id))
     || documents.some(doc => !(doc.group === 'pinned' ? pinnedSet : readingSet).has(doc.id))) return invalid();
-  const layout = object(data.layout, [...LAYOUT_KEYS, 'sidebarWidth', 'outlineWidth']);
+  const layout = object(data.layout, [...LAYOUT_KEYS, 'sidebarWidth', 'outlineWidth', 'sidebarAutoExpand', 'outlineAuto']);
   if (number(layout.sidebarWidth) <= 0 || number(layout.outlineWidth) <= 0) return invalid();
   const receipts = data.previewReceipts;
   if (receipts !== undefined && (!Array.isArray(receipts) || receipts.length > 128 || new Set(receipts).size !== receipts.length
@@ -198,6 +198,8 @@ export function parseSessionSnapshot(value: unknown, migrationAt?: number): Sess
     ...(receipts?.length ? { previewReceipts: Object.freeze([...receipts] as string[]) } : {}),
     order: Object.freeze({ pinnedIds, readingIds }),
     layout: Object.freeze({ sidebarVisible: boolean(layout.sidebarVisible), outlineVisible: boolean(layout.outlineVisible),
+      ...(layout.sidebarAutoExpand === undefined ? {} : { sidebarAutoExpand: boolean(layout.sidebarAutoExpand) }),
+      ...(layout.outlineAuto === undefined ? {} : { outlineAuto: boolean(layout.outlineAuto) }),
       sidebarWidth: number(layout.sidebarWidth), outlineWidth: number(layout.outlineWidth),
       windowWidth: Math.max(800, number(layout.windowWidth)), windowHeight: Math.max(560, number(layout.windowHeight)) }) });
 }

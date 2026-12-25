@@ -3390,17 +3390,20 @@ dependencies = [
 
 [[package]]
 name = "quickfile"
-version = "0.4.0"
+version = "0.4.4"
 dependencies = [
  "base64 0.22.1",
  "block2",
  "cap-fs-ext",
  "cap-std",
+ "dispatch2",
  "flate2",
  "libc",
  "notify",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
+ "objc2-web-kit",
  "percent-encoding",
  "plist",
  "reqwest",

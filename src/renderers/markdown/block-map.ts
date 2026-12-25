@@ -28,7 +28,11 @@ export class BlockMap {
   previewToSource(y: number): number { return this.interpolate(y, 'preview', 'source'); }
   private interpolate(y: number, from: keyof Point, to: keyof Point): number {
     const points = this.points;
-    y = clamp(y, 0, from === 'source' ? this.sourceHeight : this.previewHeight);
+    const height = from === 'source' ? this.sourceHeight : this.previewHeight;
+    y = clamp(y, 0, height);
+    // At the top, prefer the document start over a later block at the same
+    // coordinate (e.g. leading blank lines collapse in the preview).
+    if (y === 0 && height > 0) return 0;
     let lo = 0; let hi = points.length;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (points[mid]![from] <= y) lo = mid + 1; else hi = mid; }
     const a = points[Math.max(0, lo - 1)]!; const b = points[Math.min(points.length - 1, lo)]!;

@@ -1,4 +1,7 @@
 import { validHtmlEnvelope, type HtmlFrameEnvelope } from './product-protocol';
+import { observePresentation } from './slide-navigation';
+import { LIMITS } from '../../domain/limits';
+import { preventWebViewMenu } from '../../shared/context-menu';
 export interface BridgeConfig { token: string; generation: number }
 /** Only the bundled application runner calls this inside the opaque frame. */
 export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEnvelope): void {
@@ -7,10 +10,10 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   const clamp = (n: number) => Math.max(0, Math.min(1, n));
   const anchors = [...document.querySelectorAll<HTMLElement>('[data-qf-anchor]')];
   const byId = new Map(anchors.map(element => [element.dataset.qfAnchor!, element]));
-  const visible = (element: HTMLElement) => {
+  const visible = (element: Element) => {
     // Do this before geometry reads: measuring skipped details descendants can
     // force expensive layout and may expose cached, non-painted rectangles.
-    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
       if (ancestor !== element && ancestor.tagName === 'DETAILS' && !(ancestor as HTMLDetailsElement).open) {
         const summary = [...ancestor.children].find(child => child.tagName === 'SUMMARY');
         if (!summary?.contains(element)) return false;
@@ -18,7 +21,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     }
     const style = getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || ![...element.getClientRects()].some(rect => rect.width > 0 && rect.height > 0)) return false;
-    for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
       const ancestorStyle = ancestor === element ? style : getComputedStyle(ancestor);
       if (ancestorStyle.opacity === '0' || ancestorStyle.contentVisibility === 'hidden') return false;
     }
@@ -28,33 +31,50 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   const points = () => pointCache ??= anchors.filter(visible).map(element => ({ element, top: Math.max(0, element.getBoundingClientRect().top + scrollY) }))
     .sort((a, b) => a.top - b.top);
   const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
-  let restoring: { anchorId: string | null; ratio: number; fallbackRatio: number } | undefined;
+  type Position = { anchorId: string | null; ratio: number; fallbackRatio: number };
+  let restoring: Position | undefined, reading: Position | undefined;
+  let viewportWidth = innerWidth;
   let started = false, scrollTimer: ReturnType<typeof setTimeout> | undefined, lastLink = -Infinity;
   let lastLinkId: string | null = null;
   let commandSince = 0, commandCount = 0;
+  const presentation = observePresentation(() => {
+    pointCache = undefined;
+    const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
+    if (requested && !visible(requested)) restoring = undefined;
+    report();
+  });
   function report(requestId?: string): void {
     if (!started) return;
+    const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
+    const slide = presentation?.current();
+    if (slide && !maxScroll()) {
+      reading = undefined;
+      // A fixed deck never scrolls. Persist its visible heading instead of the
+      // same top-of-document anchor for every page.
+      const headingId = requested?.hasAttribute('data-qf-heading') && visible(requested) ? requested.dataset.qfAnchor : slide.dataset.qfAnchor;
+      post('POSITION', { anchorId: headingId, ratio: 0, fallbackRatio: 0, headingId }, requestId);
+      return;
+    }
     const list = points(); let current: typeof list[number] | undefined, index = -1; let headingId: string | null = null;
     for (let i = 0; i < list.length; i++) if (list[i].top <= scrollY + 1) {
       current = list[i]; index = i;
       if (current.element.hasAttribute('data-qf-heading')) headingId = current.element.dataset.qfAnchor!;
     }
-    const requested = restoring?.anchorId ? byId.get(restoring.anchorId) : undefined;
     if (requested?.hasAttribute('data-qf-heading') && visible(requested)) headingId = requested.dataset.qfAnchor!;
     // Author margins can put the first heading below y=0; the initial outline
     // should still identify the first section without changing the HTML layout.
     headingId ??= list.find(point => point.element.hasAttribute('data-qf-heading'))?.element.dataset.qfAnchor ?? null;
     const end = index >= 0 ? list.slice(index + 1).find(point => point.top > current!.top)?.top ?? document.documentElement.scrollHeight : 1;
-    post('POSITION', { anchorId: current?.element.dataset.qfAnchor ?? null,
+    reading = { anchorId: current?.element.dataset.qfAnchor ?? null,
       ratio: current ? clamp((scrollY - current.top) / Math.max(1, end - current.top)) : 0,
-      fallbackRatio: maxScroll() ? clamp(scrollY / maxScroll()) : 0, headingId }, requestId);
+      fallbackRatio: maxScroll() ? clamp(scrollY / maxScroll()) : 0 };
+    post('POSITION', { ...reading, headingId }, requestId);
   }
-  function apply(anchor: { anchorId: string | null; ratio: number; fallbackRatio: number }): void {
+  function apply(anchor: Position, reveal = true): void {
     const element = anchor.anchorId ? byId.get(anchor.anchorId) : undefined;
-    // Explicit outline/fragment navigation can reveal a heading inside native
-    // collapsed details. Keep the author's initial folding until it is targeted.
-    if (element) {
-      let opened = false;
+    // Reveal the target before measuring a hidden slide or collapsed details.
+    if (element && reveal) {
+      let opened = presentation?.reveal(element) ?? false;
       for (let parent = element.parentElement; parent; parent = parent.parentElement) {
         if (parent.tagName === 'DETAILS' && !(parent as HTMLDetailsElement).open) { (parent as HTMLDetailsElement).open = true; opened = true; }
       }
@@ -69,7 +89,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
         const end = list.slice(index + 1).find(point => point.top > top)?.top ?? document.documentElement.scrollHeight;
         y = top + anchor.ratio * Math.max(1, end - top);
       } else post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
-    } else if (anchor.anchorId) post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
+    } else if (anchor.anchorId && reveal) post('DIAGNOSTIC', { code: 'ANCHOR_MISSING' });
     scrollTo({ top: Math.min(maxScroll(), Math.max(0, y)), behavior: 'instant' });
   }
   const receive = (event: MessageEvent) => {
@@ -77,6 +97,18 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     const now = performance.now(); if (now - commandSince > 1000) { commandSince = now; commandCount = 0; }
     if (++commandCount > 60 || !started) return;
     const data = event.data;
+    if (data.type === 'READ_TEXT') {
+      // Reply only on the one-use port supplied by the host. A hidden body
+      // falls back to textContent in innerText, which would include scripts.
+      const port = event.ports[0];
+      if (!port) return;
+      const body = document.body;
+      const hidden = !body || getComputedStyle(body).display === 'none' || getComputedStyle(document.documentElement).display === 'none';
+      const text = hidden ? '' : body.innerText;
+      port.postMessage(text.length <= LIMITS.clipboardCharacters ? text : null);
+      port.close();
+      return;
+    }
     if (data.type === 'NAVIGATE') {
       restoring = data.payload as unknown as typeof restoring;
       apply(restoring!);
@@ -91,6 +123,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     scrollTimer = setTimeout(() => { scrollTimer = undefined; report(); }, 50);
   }, { passive: true });
   document.addEventListener('submit', event => event.preventDefault(), true);
+  document.addEventListener('contextmenu', preventWebViewMenu);
   const click = (event: MouseEvent) => {
     const element = event.target instanceof Element ? event.target.closest('a') : null;
     if (!element) return;
@@ -100,14 +133,31 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     post('LINK', { linkId: element.getAttribute('data-qf-link') });
   };
   document.addEventListener('click', click, true); document.addEventListener('auxclick', click, true);
-  const reflow = () => { pointCache = undefined; if (!started) return; if (restoring) apply(restoring); report(); };
+  const reflow = () => {
+    if (!started || !innerWidth) return;
+    const resized = innerWidth !== viewportWidth;
+    // Zoom changes the iframe viewport. Resolve the last reading position
+    // against the new line wraps without opening details or changing slides.
+    if (resized && scrollTimer !== undefined && pointCache) report();
+    viewportWidth = innerWidth;
+    pointCache = undefined;
+    if (resized && reading) {
+      restoring = undefined;
+      apply(reading, false);
+    } else if (restoring) apply(restoring);
+    report();
+  };
   const toggled = (event: Event) => {
     if (!(event.target instanceof HTMLElement) || event.target.tagName !== 'DETAILS') return;
     pointCache = undefined; if (started) report();
   };
   document.addEventListener('toggle', toggled, true);
   const observer = new ResizeObserver(reflow); observer.observe(document.body);
-  addEventListener('pagehide', () => { started = false; observer.disconnect(); document.removeEventListener('toggle', toggled, true); removeEventListener('message', receive); if (scrollTimer !== undefined) clearTimeout(scrollTimer); }, { once: true });
+  addEventListener('pagehide', () => {
+    started = false; observer.disconnect(); presentation?.dispose();
+    document.removeEventListener('toggle', toggled, true); removeEventListener('message', receive);
+    if (scrollTimer !== undefined) clearTimeout(scrollTimer);
+  }, { once: true });
   addEventListener('resize', reflow);
   for (const image of document.images) {
     image.addEventListener('load', reflow, { once: true });
@@ -122,7 +172,8 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     const node = textWalker.currentNode, element = node.parentElement;
     if (element && !element.closest('style,script,title') && node.textContent?.trim() && visible(element)) { hasText = true; break; }
   }
-  const empty = !hasText && ![...document.images].some(image => image.hasAttribute('src') && visible(image));
+  const empty = !hasText && ![...document.images].some(image => image.hasAttribute('src') && visible(image))
+    && ![...document.querySelectorAll('svg')].some(svg => visible(svg));
   if (empty) {
     for (const element of [document.documentElement, document.body]) {
       element.hidden = false; element.style.setProperty('display', 'block', 'important'); element.style.setProperty('visibility', 'visible', 'important'); element.style.setProperty('opacity', '1', 'important');

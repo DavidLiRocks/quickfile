@@ -1,36 +1,81 @@
-import type { DocumentKind } from '../domain/document';
+import type { DocumentEntry } from '../domain/document';
+import { fileTypeForName } from '../domain/file-types';
 
-export type IconName = 'open' | 'open-path' | 'reveal' | 'pin' | 'unpin' | 'remove' | 'reload' | 'outline' | 'fullscreen' | 'exit-fullscreen' | 'left' | 'right' | 'warning' | 'source' | 'diagram' | 'fit' | 'minus' | 'plus' | 'appearance' | 'language';
-const paths: Record<IconName, string> = {
-  open: 'M3 6h6l2 2h10l-3 11H3z M3 6V4h7l2 2h6v2',
-  'open-path': 'M13 3h3l4 4v14H7v-4 M16 3v5h4 M3 12h10 M9 8l4 4-4 4',
-  reveal: 'M3 7V4h7l2 3h9v13H3z M8 13h8 M13 10l3 3-3 3',
-  pin: 'm9 3 6 0-1 6 4 4v2h-5v6l-2-3v-3H6v-2l4-4z',
-  unpin: 'M3 3l18 18 M9 3h6l-1 6 4 4v2h-3 M11 15v6l2-3 M6 15v-2l2-2',
-  remove: 'm6 6 12 12 M18 6 6 18', reload: 'M20 11a8 8 0 1 0-2 6 M20 4v7h-7',
-  outline: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1',
-  fullscreen: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',
-  'exit-fullscreen': 'M3 9h6V3 M21 9h-6V3 M9 21v-6H3 M15 21v-6h6',
-  source: 'm8 6-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18', diagram: 'M3 3h7v6H3z M14 15h7v6h-7z M6 9v9h8 M17 15V6h-7',
-  fit: 'M3 8V3h5 M16 3h5v5 M3 16v5h5 M21 16v5h-5', minus: 'M4 12h16', plus: 'M4 12h16 M12 4v16',
-  left: 'm14 6-6 6 6 6', right: 'm10 6 6 6-6 6',
-  warning: 'm12 3 10 18H2z M12 9v5 M12 17v1',
-  appearance: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5',
-  language: 'M3 12h18 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 3c-5 5-5 13 0 18 M12 3c5 5 5 13 0 18',
-};
+export const iconNames = [
+  'appearance', 'arrow-down', 'arrow-up', 'bold', 'code-block', 'copy', 'diagram', 'exit-fullscreen',
+  'fit', 'fit-page', 'fit-width', 'focus-mode', 'format', 'fullscreen', 'heading', 'history',
+  'image', 'indent', 'inline-math', 'italic', 'left', 'link', 'markdown', 'math-block', 'minus', 'open',
+  'open-path', 'ordered-list', 'outdent', 'outline', 'pin', 'plain-text', 'play', 'plus',
+  'preview', 'redo', 'reload', 'remove', 'reveal', 'rich-text', 'right',
+  'rule', 'search', 'settings', 'share', 'sidebar', 'source', 'split', 'task-list', 'undo',
+  'unpin', 'warning', 'wrap',
+  'type-code', 'type-config', 'type-css', 'type-file', 'type-go', 'type-html', 'type-javascript',
+  'type-json', 'type-log', 'type-markdown', 'type-pdf', 'type-python', 'type-table', 'type-typescript', 'type-xml',
+  'zoom-in', 'zoom-out',
+] as const;
+export type IconName = typeof iconNames[number];
+
+// Quick Look and development fixtures build without the app HTML transform.
+const assets = import.meta.env.QF_ICON_TEMPLATES ? null :
+  import.meta.glob<string>('../assets/icons/*.svg', { eager: true, query: '?raw', import: 'default' });
+const templates = new Map<IconName, SVGSVGElement>();
+
 export function icon(name: IconName): SVGSVGElement {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true'); node.setAttribute('class', 'qf-icon');
-  const path = document.createElementNS(node.namespaceURI, 'path');
-  path.setAttribute('d', paths[name]); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); node.append(path);
-  return node;
+  let svg = templates.get(name);
+  if (!svg) {
+    const template = assets ? document.createElement('template') :
+      document.querySelector<HTMLTemplateElement>(`#qf-icon-${name}`)!;
+    // Only local, bundled assets are used here. Document SVGs never enter this cache.
+    if (assets) template.innerHTML = assets[`../assets/icons/${name}.svg`];
+    svg = template.content.querySelector('svg')!;
+    const walker = svg.ownerDocument!.createTreeWalker(svg, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+    for (const text of textNodes) text.remove();
+    svg.classList.add('qf-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    templates.set(name, svg);
+  }
+  return svg.cloneNode(true) as SVGSVGElement;
 }
-const typeLabels: Record<DocumentKind, string> = { pdf: 'PDF', markdown: 'M↓', html: '<>', text: 'TXT', code: '{}' };
-const languages: Record<string, string> = { json: '{}', xml: '</>', javascript: 'JS', jsx: 'JSX', typescript: 'TS', tsx: 'TSX', css: '#', python: 'Py', go: 'Go' };
-export function setTypeIcon(node: HTMLElement, kind: DocumentKind, language: string | null = null): void {
-  node.classList.add('type-icon'); node.setAttribute('aria-hidden', 'true'); node.dataset.kind = kind;
-  node.textContent = language ? languages[language] ?? typeLabels[kind] : typeLabels[kind];
+
+type IconDocument = Pick<DocumentEntry, 'displayName' | 'kind' | 'language'>;
+const configNames = new Set(['.env', '.gitignore', 'package.json', 'tsconfig.json', 'jsconfig.json', 'pom.xml']);
+const languageIcons = new Map<string, IconName>([
+  ['json', 'type-json'], ['xml', 'type-xml'], ['css', 'type-css'],
+  ['javascript', 'type-javascript'], ['jsx', 'type-javascript'],
+  ['typescript', 'type-typescript'], ['tsx', 'type-typescript'],
+  ['python', 'type-python'], ['go', 'type-go'],
+]);
+
+// Refine the display only: a config file still opens with its registered language.
+export function typeIconFor({ displayName, kind, language }: IconDocument): IconName {
+  const name = displayName.toLowerCase();
+  if (configNames.has(name)) return 'type-config';
+  const type = fileTypeForName(displayName);
+  if (type?.kind === 'text') {
+    if (/\.(ini|conf|cfg|properties|ya?ml|toml)$/.test(name)) return 'type-config';
+    if (/\.[ct]sv$/.test(name)) return 'type-table';
+    if (name.endsWith('.log')) return 'type-log';
+    return 'plain-text';
+  }
+  switch (type?.kind ?? kind) {
+    case 'markdown': return 'type-markdown';
+    case 'html': return 'type-html';
+    case 'pdf': return 'type-pdf';
+    case 'code': return languageIcons.get(type?.language ?? language ?? '') ?? 'type-code';
+    default: return 'type-file';
+  }
+}
+
+export function setTypeIcon(node: HTMLElement, entry: IconDocument): void {
+  const name = typeIconFor(entry);
+  if (node.dataset.icon === name && node.dataset.kind === entry.kind) return;
+  node.classList.add('type-icon');
+  node.setAttribute('aria-hidden', 'true');
+  node.dataset.kind = entry.kind;
+  node.dataset.icon = name;
+  node.replaceChildren(icon(name));
 }
 export function setButtonIcon(node: HTMLButtonElement, name: IconName, label: string): void {
   node.replaceChildren(icon(name)); node.title = label; node.setAttribute('aria-label', label);

@@ -10,6 +10,29 @@ const parse = (text: string, load = noLoad) => parseHtmlBytes(bytes(text), load,
 const resource = (id: string, text: string): HtmlResourceBytes => ({ resourceId: id, mime: 'text/css', role: 'style', bytes: bytes(text), sizeBytes: bytes(text).byteLength });
 
 describe('non-executing HTML policy', () => {
+  it('keeps MathML layout and labels without activating alternate content or foreign descendants', async () => {
+    const source = '<h2>Area <math class="inline"><semantics><msup><mi>x</mi><mn>2</mn></msup>' +
+      '<annotation encoding="application/x-tex">x^2</annotation></semantics></math></h2>' +
+      '<math display="block" aria-label="matrix" data-qf-script="2" onclick="ignored()">' +
+      '<mtable columnalign="right left"><mtr><mtd><mo stretchy="false">=</mo></mtd>' +
+      '<mtd><mtext>值<span>ignored</span></mtext></mtd></mtr></mtable>' +
+      '<mi href="other.html" xlink:href="#link" style="background:url(icon.png)">y</mi><template>ignored</template>' +
+      '<annotation-xml encoding="text/html"><img src="icon.png"><script>ignored()</script></annotation-xml></math>';
+    for (const allowScripts of [false, true]) {
+      const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts, allowRemoteResources: true });
+      expect(result.html).toContain('<math class="inline">');
+      expect(result.html).toContain('<msup><mi>x</mi><mn>2</mn></msup>');
+      expect(result.html).toContain('<math display="block" aria-label="matrix"><mtable columnalign="right left">');
+      expect(result.html).toContain('<mo stretchy="false">=</mo>');
+      expect(result.html).toContain('<mtext>值</mtext>');
+      expect(result.html).toContain('<mi>y</mi>');
+      expect(result.html).not.toMatch(/annotation|ignored|icon\.png|data-qf-script|onclick|href=/);
+      expect(result.outline[0].label).toBe('Area x2');
+      expect(result.localScripts).toBeUndefined();
+      expect(result.hasEventHandlers).toBeUndefined();
+      expect(result.diagnostics).toEqual([]);
+    }
+  });
   it('opts empty local application shells into a separate origin without executing or loading their assets in the worker', async () => {
     const source = '<head><link rel="stylesheet" href="./assets/app.css"><script defer src="./assets/a.js"></script><script type="module" src="./assets/b.js"></script></head><body><div id="root"></div></body>';
     const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowLocalScripts: true });
@@ -17,9 +40,18 @@ describe('non-executing HTML policy', () => {
     expect(result.html).not.toContain('<script'); expect(result.html).toContain('href="./assets/app.css"');
     expect(result.resourceBytes).toBe(0);
     expect((await parse(source)).localScripts).toBeUndefined();
-    for (const markup of ['<p>Static body</p>' + source, source.replace('./assets/a.js', 'https://evil.test/app.js'), source.replace('src="./assets/a.js"', '')]) {
+    for (const markup of ['<p>Static body</p>' + source, '<math><mspace width="1em"/></math>' + source, '<progress></progress>' + source,
+      source.replace('./assets/a.js', 'https://evil.test/app.js'), source.replace('src="./assets/a.js"', '')]) {
       expect((await parseHtmlBytes(bytes(markup), noLoad, signal(), { allowLocalScripts: true })).localScripts).toBeUndefined();
     }
+  });
+  it('preserves a large inline script separately from the sanitized page', async () => {
+    const script = `const data = "${'A'.repeat(6 * 1024 * 1024)}"; document.querySelector("main").textContent = data.length;`;
+    const source = bytes(`<main></main><script>${script}</script>`);
+    const result = await parseHtmlBytes(source, noLoad, signal(), { allowScripts: true });
+    expect(result.inlineScripts).toEqual([script]);
+    expect(result.html).not.toContain('const data');
+    expect(result.localScripts?.[0].reference).toBe('__qf_inline_0.js');
   });
   it('extracts authorized classic and module scripts as separate sources at their document positions', async () => {
     const source = '<head><script async defer>window.steps = ["中文"];</script><script defer src="assets/next.js"></script></head>'
@@ -64,6 +96,66 @@ describe('non-executing HTML policy', () => {
     expect(result.html).not.toMatch(/<object|importmap|blocked\.invalid/);
     expect(result.html).toContain('disabled');
   });
+  it('preserves live SVG geometry and layout in interactive reports with only passive author shapes', async () => {
+    const source = '<style>.plot svg{width:100%}</style><div class="plot">' +
+      '<svg id="chart" class="bars" role="img" aria-label="Orders" viewBox="0 0 50 50" style="height:auto" onload="bad()">' +
+      '<foreignObject><input></foreignObject><script>bad()</script><image href="https://example.org/x"/>' +
+      '<rect width="20" onclick="bad()" data-qf-script="3" fill="url(#gradient)"/></svg></div><script>draw()</script>';
+    const live = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts: true });
+    expect(live.html).toContain('.plot svg{width:100%}');
+    expect(live.html).toContain('<svg id="chart"');
+    expect(live.html).toContain('viewBox="0 0 50 50"');
+    expect(live.html).toContain('aria-label="Orders"');
+    expect(live.html).toContain('<rect width="20" fill="url(#gradient)">');
+    expect(live.html).not.toMatch(/bad\(|foreignObject|<image|<input|data-qf-script="3"|<script/);
+    expect(live.inlineScripts).toEqual(['draw()']);
+    const offline = await parse(source);
+    expect(offline.html).toContain('img:where([data-qf-inline-svg])');
+    expect(offline.html).not.toContain('<svg');
+  });
+  it('allows HTTPS assets only for interactive desktop pages without using local resource authority', async () => {
+    const source = '<link rel="stylesheet" href="//cdn.example.org/theme.css" media="screen">' +
+      '<style>@import "https://cdn.example.org/colors.css" print; .card{background:url(//cdn.example.org/bg.png)}</style>' +
+      '<img src="https://cdn.example.org/photo.png"><img src="http://insecure.invalid/bad.png">' +
+      '<script src="https://cdn.example.org/charts.js" integrity="sha384-test" crossorigin></script>' +
+      '<script src="https://user:pw@bad.invalid/x"></script><script src="file:///bad.js"></script>';
+    let reads = 0;
+    const result = await parseHtmlBytes(bytes(source), async () => { reads++; throw new Error('NO_READ'); },
+      signal(), { allowScripts: true, allowRemoteResources: true });
+    expect(reads).toBe(0);
+    expect(result.hasRemoteResources).toBe(true);
+    expect(result.localScripts).toEqual([{ reference: 'https://cdn.example.org/charts.js', module: false, integrity: 'sha384-test', anonymous: true }]);
+    expect(result.html).toContain('data-qf-stylesheet="https://cdn.example.org/theme.css" media="screen"');
+    expect(result.html).toContain('https://cdn.example.org/colors.css');
+    expect(result.html).toContain('https://cdn.example.org/bg.png');
+    expect(result.html).toContain('data-qf-src="https://cdn.example.org/photo.png"');
+    expect(result.html).not.toMatch(/insecure|bad\.invalid|file:|\s(?:href|src)="https:/);
+    for (const options of [{ allowScripts: true }, { allowRemoteResources: true }, { allowLocalScripts: true }]) {
+      const offline = await parseHtmlBytes(bytes(source), noLoad, signal(), options);
+      expect(offline.hasRemoteResources).toBeUndefined();
+      expect(offline.localScripts).toBeUndefined();
+      expect(offline.html).not.toContain('cdn.example.org');
+    }
+  });
+  it('keeps text templates and sanitized dialogs only for scripted reports, without accepting bridge markers', async () => {
+    const source = '<main data-slide="2" data-qf-anchor="spoof"><h1>Page</h1>'
+      + '<template class="notes" data-qf-script="0" shadowrootmode="open">Line 1\nA &amp; B</template>'
+      + '<template><img src="bad.png" onerror="bad()"><script>bad()</script></template></main>'
+      + '<aside hidden><h2 id="note-title"></h2></aside>'
+      + '<dialog id="detail"><h2>Detail</h2><iframe src="bad.html"></iframe><button data-title="Info" data-qf-html-events="spoof">Close</button></dialog>'
+      + '<script>show()</script>';
+    const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts: true });
+    expect(result.html).toContain('<template class="notes">Line 1\nA &amp; B</template>');
+    expect(result.html).toContain('<dialog id="detail"');
+    expect(result.html).toContain('data-slide="2"');
+    expect(result.html).toContain('data-title="Info"');
+    expect(result.html).not.toMatch(/spoof|bad|shadowrootmode|<iframe/);
+    expect(result.html.match(/data-qf-script=/g)).toHaveLength(1);
+    expect(result.inlineScripts).toEqual(['show()']);
+    expect(result.outline.map(item => item.label)).toEqual(['Page']);
+    expect(result.outline[0].children).toEqual([]);
+    expect((await parse(source)).html).not.toMatch(/<template|<dialog|data-slide|data-title|Line 1/);
+  });
   it('preserves bounded handler-only reports through inert markers only for interactive rendering', async () => {
     const html = '<button onclick="this.textContent = &quot;Clicked&quot;" data-qf-html-events="spoof">Click</button>'
       + '<input oninput="document.title = this.value">';
@@ -100,7 +192,7 @@ describe('non-executing HTML policy', () => {
     await expect(parse('<p>'+'x '.repeat(32768)+'</p>')).resolves.toBeDefined();
     await expect(parse('<p>'+'x '.repeat(32769)+'</p>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
     await expect(parse('<pre style="white-space:pre-wrap">'+'x'.repeat(8193)+'</pre>')).rejects.toThrow('HTML_LAYOUT_LIMIT');
-    // The unchanged 5 MiB file limit accepts bounded paragraphs; a large discarded
+    // The 5 MiB fixture accepts bounded paragraphs. A large discarded
     // script or CSS comment is not counted as visible text shaping.
     const opening='<h1>Safe HTML capacity</h1>', paragraph='<p>'+'bounded text '.repeat(250)+'</p>';
     const count=Math.floor((5*1024*1024-opening.length)/paragraph.length);
@@ -147,7 +239,7 @@ describe('non-executing HTML policy', () => {
     await expect(parse('\n'.repeat(50_000))).rejects.toThrow('LINE_LIMIT');
     await expect(parse('<br>'.repeat(50_000))).rejects.toThrow('NODE_LIMIT');
     await expect(parse('<div>'.repeat(260))).rejects.toThrow('HTML_DEPTH');
-    await expect(parseHtmlBytes(new ArrayBuffer(5 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
+    await expect(parseHtmlBytes(new ArrayBuffer(200 * 1024 * 1024 + 1), noLoad, signal())).rejects.toThrow('FILE_TOO_LARGE');
   });
   it('retains literal closing-style text safely after serialization', async () => {
     const result = await parse('<style>p::before{content:"\\3c /style>"}</style><p>text</p>');

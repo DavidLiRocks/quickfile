@@ -4,9 +4,9 @@ type Persistence = Pick<SettingsService, 'flush' | 'retry'>;
 /** Preference decision only. The caller must still run its existing document draft/close guards. */
 export async function flushSettingsForExit(settings: Persistence,
   choose: (result: Exclude<FlushResult, { status: 'saved' }>) => Promise<SettingsExitChoice>,
-  updatePreferences?: Persistence,
+  preferences: readonly (Persistence | undefined)[] = [],
   waitForPersistence: (run: () => Promise<FlushResult[]>) => Promise<FlushResult[]> = run => run()): Promise<'continue' | 'cancel'> {
-  const stores = updatePreferences ? [settings, updatePreferences] : [settings];
+  const stores = [settings, ...preferences].filter(store => store !== undefined);
   let results = await waitForPersistence(() => Promise.all(stores.map(store => store.flush())));
   for (;;) {
     const failure = results.find(result => result.status !== 'saved');

@@ -7,13 +7,13 @@ import { reportScripts } from "./report";
 const product = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8"))
   .app.security.csp as string;
 const rust = await readFile("src-tauri/src/html_preview.rs", "utf8");
-const policy = /let policy = "([^"]+)"/
+const policy = /let mut policy = format!\("([^"]+)"/
   .exec(rust)![1]
   .replaceAll(
     "qf-html: http://qf-html.localhost",
     "http://127.0.0.1:1496/__html-preview/",
   );
-const pages = new Map<string, { html: string; inlineScripts: string[]; allowEventHandlers: boolean }>();
+const pages = new Map<string, { html: string; inlineScripts: string[]; interactive: boolean }>();
 const script = `const base=document.currentScript.src; const root=document.getElementById('root');
 setTimeout(()=>{root.innerHTML='<h1>Local application</h1><button>Count 0</button><img alt="local">'; root.querySelector('img').src=new URL('pixel.svg',base).href;let n=0;root.querySelector('button').onclick=e=>e.target.textContent='Count '+(++n); root.dataset.origin=self.origin;try{parent.document.body.dataset.pwn='yes'}catch{root.dataset.isolated='yes'};root.dataset.ipc=String('__TAURI_INTERNALS__' in window);fetch('https://blocked.invalid/fetch').catch(()=>root.dataset.network='blocked')},10)`;
 const resources: Record<string, { body: string; type: string }> = {
@@ -80,8 +80,10 @@ export default defineConfig({
             return;
           }
           const reference = decodeURIComponent(match[2]);
-          response.setHeader("Content-Security-Policy", reference === "__document__.html" && page.allowEventHandlers
-            ? policy + "; script-src-attr 'unsafe-inline'" : policy);
+          const interactive = reference === "__document__.html" && page.interactive;
+          response.setHeader("Content-Security-Policy", policy.replaceAll("{remote}", interactive ? " https:" : "")
+            + (interactive ? "; script-src-attr 'unsafe-inline'" : ""));
+          response.setHeader("Referrer-Policy", "no-referrer");
           response.setHeader("Cache-Control", "no-store");
           response.setHeader("X-Content-Type-Options", "nosniff");
           response.setHeader("Access-Control-Allow-Origin", "*");

@@ -41,6 +41,17 @@ it('discards a late prepare and ignores its outline/diagnostics even at the same
   expect(f.events.some(e => e.type === 'renderer' && e.event.type === 'diagnostic')).toBe(false);
   expect(f.events.filter(e => e.type === 'ready')).toHaveLength(1); await f.host.dispose();
 });
+it('publishes only the restored heading when a staged preview first reports the top of the document', async () => {
+  const f = fixture(undefined, undefined, async context => {
+    context.publish({ type: 'current-heading', id: 'top' });
+    context.publish({ type: 'current-heading', id: 'restored' });
+  });
+  await f.activate();
+  f.contexts[0].publish({ type: 'current-heading', id: 'next' });
+  expect(f.events.flatMap(event => event.type === 'renderer' && event.event.type === 'current-heading' ? [event.event.id] : []))
+    .toEqual(['restored', 'next']);
+  await f.host.dispose();
+});
 it('retains the old body on failure but disables obsolete outline navigation and interaction', async () => {
   const f = fixture(async input => { if (input.bufferRevision === 1) throw new Error('bad draft'); }); await f.activate();
   const next = f.host.update(snapshot(1)); expect(f.host.isInteractive('doc', 1)).toBe(false);
@@ -72,8 +83,8 @@ it('keeps captured positions while applying the latest workspace preferences on 
   const input = { snapshot: snapshot(0, '# Heading', 'markdown'), resources: f.parent, resourceScopeToken: 'scope' };
   await f.host.activate(doc, 1, input);
   f.adapters[0].capture = () => ({ ...view, mode: 'split', sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
-  await f.host.activate({ ...doc, viewState: { ...view, mode: 'preview', syncEnabled: false, splitRatio: .65 } }, 2, input);
-  expect(f.adapters[1].restore).toHaveBeenCalledWith({ ...view, mode: 'preview', syncEnabled: false, splitRatio: .65,
+  await f.host.activate({ ...doc, viewState: { ...view, mode: 'preview', syncEnabled: false, splitRatio: .65, zoomPercent: 125 } }, 2, input);
+  expect(f.adapters[1].restore).toHaveBeenCalledWith({ ...view, mode: 'preview', syncEnabled: false, splitRatio: .65, zoomPercent: 125,
     sourceLine: 60, preview: { id: 'heading', ratio: .3, fallbackRatio: .4 } });
   await f.host.dispose();
 });

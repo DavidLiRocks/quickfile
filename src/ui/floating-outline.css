@@ -1,0 +1,169 @@
+.floating-outline {
+  position: absolute;
+  z-index: 7;
+  inset-block: calc(var(--rw-content-inset, 0px) + 14px) 12px;
+  inset-inline: 4px 8px;
+  container: floating-outline / size;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The preview pane keeps its kind while the renderer is between documents. */
+.rw-preview[data-kind=markdown] > .floating-outline {
+  inset-inline-start: max(2px, (100% - var(--article-width)) / 2 - 54px);
+}
+/* All measurements are local to the preview, including in split mode. */
+.app-shell :is(.rw-preview, .reader-area):has(> .floating-outline.is-pinned:not(.has-toolbar-trigger)) {
+  container-type: inline-size;
+  --pinned-width: min(320px, 36cqi);
+}
+.floating-outline.is-pinned {
+  width: var(--pinned-width);
+  inset-inline-end: auto;
+}
+.rw-preview[data-kind=markdown] > .floating-outline.is-pinned {
+  inset-block-start: calc(var(--rw-content-inset, 0px) + 22px);
+  inset-inline-start: max(4px, (100% - var(--article-width)) / 2 - var(--pinned-width) - 28px);
+}
+/* The PDF rail has no article margin to borrow. */
+.app-shell :is(.rw-preview[data-kind=pdf], .reader-area):has(> .floating-outline.is-pinned:not(.has-toolbar-trigger))
+  > :is(.rw-preview-root, .renderer-mount) {
+  margin-inline-start: calc(var(--pinned-width) + 8px);
+  width: calc(100% - var(--pinned-width) - 8px);
+}
+.floating-outline button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.floating-outline-rail {
+  --mark-size: 10px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 7px;
+  width: 28px;
+  min-height: 28px;
+  max-height: 100%;
+}
+.floating-outline-rail > span,
+.floating-outline-list button::before {
+  content: '';
+  width: var(--mark-size, 10px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--muted);
+  opacity: .4;
+}
+.floating-outline-rail > .top-level { width: calc(var(--mark-size) + 4px); }
+.floating-outline-rail > .current,
+.floating-outline-list button[aria-current]::before {
+  width: calc(var(--mark-size, 10px) + 4px);
+  opacity: 1;
+  background: var(--heading-marker);
+}
+/* Keep the hit area inside Markdown's 16px narrow-pane padding. */
+@container floating-outline (max-width: 470px) {
+  .floating-outline-rail { --mark-size: 6px; width: 14px; padding-inline: 2px; }
+}
+@container floating-outline (max-height: 336px) {
+  .floating-outline-rail { gap: 3px; }
+}
+.rw-preview:has(.qf-pdf) .floating-outline-rail {
+  --mark-size: 6px;
+  width: 16px;
+  padding-inline: 3px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+}
+/* HTML owns the remaining track. In split view only the preview pane gets divided. */
+.app-shell :is(.rw-preview, .reader-area):has(> .has-toolbar-trigger.is-pinned) {
+  display: grid;
+  grid-template-columns: min(208px, 32%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.floating-outline.has-toolbar-trigger:not(.is-pinned) { display: none; }
+.floating-outline.has-toolbar-trigger.is-pinned {
+  grid-area: 1 / 1;
+  position: relative;
+  inset: auto;
+  width: auto;
+}
+.has-toolbar-trigger.is-pinned > .floating-outline-panel { inset-block: 8px; }
+.floating-outline-panel {
+  pointer-events: auto;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+  max-height: min(100%, 460px);
+  --popover-padding: 4px;
+  border-color: color-mix(in srgb, var(--line) 65%, transparent);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 20px #0002, 0 1px 4px #0001;
+}
+.is-pinned > .floating-outline-panel {
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.floating-outline-list {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.floating-outline-list button {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  padding-inline: calc(28px + (var(--outline-depth) - 1) * 12px) 26px;
+  text-align: start;
+  font-size: 13px;
+  line-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.floating-outline-list button::before {
+  position: absolute;
+  inset-inline-start: 6px;
+  top: 11px;
+  opacity: .7;
+}
+.floating-outline-list button[aria-current] { font-weight: 600; }
+@container floating-outline (max-width: 220px) {
+  .is-pinned .floating-outline-list button {
+    padding-inline: calc(22px + (var(--outline-depth) - 1) * 4px) 26px;
+  }
+  .is-pinned .floating-outline-list button::before { inset-inline-start: 2px; }
+}
+.has-toolbar-trigger .floating-outline-list button { padding-inline-end: 6px; }
+.floating-outline button:enabled:not(.floating-outline-rail):hover { background: var(--hover); }
+.floating-outline .floating-outline-pin {
+  position: absolute;
+  inset-block-start: var(--popover-padding);
+  inset-inline-end: var(--popover-padding);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: color-mix(in srgb, var(--muted) 76%, black);
+}
+.floating-outline-pin .qf-icon { width: 16px; height: 16px; }
+.floating-outline-pin[aria-pressed=false] .qf-icon { transform: rotate(40deg); }
+.floating-outline-pin[aria-pressed=true] { color: var(--accent); }
+.floating-outline-pin[aria-pressed=true] .qf-icon path:first-of-type { fill: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .floating-outline:not(.is-pinned) > .floating-outline-panel { animation: outline-reveal 120ms ease-out; }
+  @keyframes outline-reveal { from { opacity: 0; transform: translateY(-2px); } }
+}

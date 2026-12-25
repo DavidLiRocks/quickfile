@@ -89,6 +89,12 @@ export class MarkdownParseResultCache {
   }
   admit(key: ParseResultKey, exactText: string, parsed: ParsedMarkdown, signal: AbortSignal): boolean {
     this.check(signal); if (!validKey(key) || parsed.text !== exactText) return false;
+    // Both the exact input and parsed.text are charged as UTF-16 payloads.
+    // Skip walking an entire model when these alone already exceed the cap.
+    if (4 * exactText.length > PARSE_CACHE_LIMITS.entryBytes) {
+      this.remove(key.documentId);
+      return false;
+    }
     const ownedKey: ParseResultKey = Object.freeze({ parserEpoch: key.parserEpoch, documentId: key.documentId, revision: key.revision, baseVersion: key.baseVersion });
     let charge: number;
     try { charge = 256 + 2 * key.documentId.length + chargedBytes(ownedKey) + chargedBytes(exactText) + chargedBytes(parsed); }

@@ -382,9 +382,9 @@ fn preserve_security(source: &File, staged: &File) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn preserve_metadata(source: &File, temp: &Staging) -> Result<(), String> {
+pub(super) fn preserve_metadata(source: &File, temp: &Staging, body_limit: u64) -> Result<(), String> {
     check_attributes(source)?;
-    preserve_streams(source, temp)?;
+    preserve_streams(source, temp, body_limit)?;
     preserve_security(source, &temp.file)?;
     let mut basic = FILE_BASIC_INFO::default();
     let size = size_of::<FILE_BASIC_INFO>() as u32;
@@ -474,7 +474,7 @@ fn write_alternate_stream(
         .map_err(|error| transaction_error(&error, "SAVE_METADATA_FAILED"))
 }
 
-fn preserve_streams(source: &File, temp: &Staging) -> Result<(), String> {
+fn preserve_streams(source: &File, temp: &Staging, body_limit: u64) -> Result<(), String> {
     let mut read_context = ptr::null_mut();
     let mut write_context = ptr::null_mut();
     let result = (|| {
@@ -519,7 +519,7 @@ fn preserve_streams(source: &File, temp: &Staging) -> Result<(), String> {
             // The default stream is user-supplied. Never replay link, identity,
             // or reparse records into the staged file.
             let budget = if kind == BACKUP_DATA {
-                MAX_TEXT
+                body_limit
             } else {
                 remaining
             };

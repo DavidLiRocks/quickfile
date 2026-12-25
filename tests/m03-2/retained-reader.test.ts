@@ -36,6 +36,16 @@ function harness() {
   return { host, entry, aa, bb, cc, read, events, statuses };
 }
 describe('retained PDF capabilities during candidate preparation and failure', () => {
+  it('commits bookmarks that arrive while a replacement is being adopted without publishing them early', async () => {
+    const h = harness(); await h.host.activate(h.entry, 1);
+    const outline = [{ ...h.bb.getOutline()[0]!, label: 'new version' }];
+    await h.host.reloadCandidate(h.entry, 2, h.read(), async () => {
+      h.bb.prepare.mock.calls[0]![1].publish({ type: 'outline', outline });
+      expect(h.events.some(event => event.generation === 2)).toBe(false);
+    }, new AbortController().signal);
+    expect(h.events.at(-1)).toMatchObject({ type: 'ready', generation: 2, outline });
+    await h.host.dispose();
+  });
   it('keeps old navigation, commands, search, outline authority and status through failed candidate', async () => {
     const h = harness(); await h.host.activate(h.entry, 1);
     const search = h.host.getSearchTarget()!, result = await search.search({ text: 'old', caseSensitive: false, requestId: 'old' });

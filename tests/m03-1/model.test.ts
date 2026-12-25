@@ -5,7 +5,7 @@ import { sessionContent } from '../../src/session/snapshot';
 import { parseSessionSnapshot } from '../../src/session/schema';
 import { SessionCoordinator } from '../../src/session/coordinator';
 import { OutlineController } from '../../src/ui/outline-controller';
-import { SidebarListModel } from '../../src/ui/sidebar-list-model';
+import { SidebarListModel, SIDEBAR_ROW_HEIGHT } from '../../src/ui/sidebar-list-model';
 import { effectiveSplitRatio } from '../../src/ui/reading-splitter';
 import { MemorySettingsService } from '../../src/ui/reading-preferences';
 import type { OutlineItem } from '../../src/domain/outline';
@@ -29,7 +29,7 @@ describe('M1 complete metadata and lazy persistence', () => {
     expect(store.getSnapshot().orderRevision).toBe(0); expect(documentEntry(store.getSnapshot(), 'd100')?.id).toBe('d100');
     const content = sessionContent(store.getSnapshot()); expect(parseSessionSnapshot({ ...content, revision: 1 }).documents).toHaveLength(count);
     const geometry = new SidebarListModel(); geometry.setOrder(initial.order);
-    for (let top = 0; top < count * 36; top += 500) expect(geometry.visible(top, 800).length).toBeLessThanOrEqual(200);
+    for (let top = 0; top < count * SIDEBAR_ROW_HEIGHT; top += 500) expect(geometry.visible(top, 800).length).toBeLessThanOrEqual(200);
     console.info(JSON.stringify({ kind: 'synthetic-store-diagnostic', count, actions: 100, totalMs: performance.now() - start }));
   });
   it('validates membership without array includes and rejects corrupt boundary data', () => {
