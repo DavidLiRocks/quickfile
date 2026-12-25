@@ -21,6 +21,7 @@ import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
 import { preferences, shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
+import { waitForPdfFrames } from '../pdf/visible-frames';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 import type { DocumentBinding } from '../../src/native/text-client';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -373,6 +374,7 @@ const flushController = app.flush.bind(app);
 app.flush = async () => { counts.controllerFlushCalls++; return flushController(); };
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
+  waitForPdfFrames,
   share: shareTest,
   history: {
     calls: () => structuredClone(historyCalls),
