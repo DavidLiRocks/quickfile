@@ -7,14 +7,14 @@ import type { RenderContext, ResourceScope, TextPreviewAdapter } from '../../src
 const snapshot = (revision = 0, text = 'draft', kind: TextSnapshot['kind'] = 'html'): TextSnapshot => ({ documentId: 'doc', bufferRevision: revision, kind, language: null, text });
 const entry = { id: 'doc', kind: 'html', viewState: defaultViewState('html') } as DocumentEntry;
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; }
-function fixture(prepare?: (input: TextSnapshot, context: RenderContext) => Promise<void>, load?: () => Promise<void>, mount?: (context: RenderContext) => Promise<void>) {
+function fixture(prepare?: (input: TextSnapshot, context: RenderContext) => Promise<void>, load?: () => Promise<void>, mount?: (context: RenderContext) => Promise<void>, tryRefresh?: TextPreviewAdapter['tryRefresh']) {
   const events: TextPreviewHostEvent[] = [], adapters: TextPreviewAdapter[] = [], contexts: RenderContext[] = [], surface = { stage: vi.fn(() => ({}) as HTMLElement), commit: vi.fn(), remove: vi.fn() };
   const scriptPermissions: (boolean | undefined)[] = [];
   const parent: ResourceScope = { own: vi.fn(), dispose: vi.fn(async () => {}) };
   const host = new TextPreviewHost({ surface, onEvent: event => events.push(event), factory: async (_kind, context, options) => {
     scriptPermissions.push(options?.allowHtmlScripts);
     contexts.push(context); if (load) await load();
-    const adapter: TextPreviewAdapter = { prepareText: vi.fn(async input => { await prepare?.(input.snapshot, context); }), mount: vi.fn(async () => { await mount?.(context); }), restore: vi.fn(async () => {}), capture: () => defaultViewState('html'), getOutline: () => [], navigate: vi.fn(async () => {}), dispose: vi.fn(async () => {}), setInteractive: vi.fn() };
+    const adapter: TextPreviewAdapter = { tryRefresh, prepareText: vi.fn(async input => { await prepare?.(input.snapshot, context); }), mount: vi.fn(async () => { await mount?.(context); }), restore: vi.fn(async () => {}), capture: () => defaultViewState('html'), getOutline: () => [], navigate: vi.fn(async () => {}), dispose: vi.fn(async () => {}), setInteractive: vi.fn() };
     adapters.push(adapter); return adapter;
   } });
   return { host, events, adapters, contexts, surface, parent, scriptPermissions,
@@ -127,5 +127,48 @@ it('revoking during scripted mount aborts and removes the stage without discardi
   expect(f.adapters[1].dispose).toHaveBeenCalledOnce();
   await f.host.reload();
   expect(f.scriptPermissions).toEqual([false, true, false]);
+  await f.host.dispose();
+});
+
+it('hands the surface to a verified replacement once and ignores a superseded preparation', async () => {
+  const gate = deferred(), started = deferred(), refresh = vi.fn(() => []);
+  const f = fixture(async input => {
+    if (input.bufferRevision === 1) { started.resolve(); await gate.promise; }
+  }, undefined, undefined, refresh);
+  const doc = { ...entry, kind: 'markdown', viewState: defaultViewState('markdown') } as DocumentEntry;
+  const disk = (revision: number, baseVersion: string) => ({ ...snapshot(revision, 'text', 'markdown'), baseVersion });
+  await f.host.activate(doc, 1, { snapshot: disk(0, 'initial'), resources: f.parent, resourceScopeToken: 'scope' });
+  const first = f.adapters[0];
+  const pending = f.host.update(disk(1, 'lost'), { immediate: true });
+  await started.promise;
+  await f.host.update(disk(2, 'latest'), { immediate: true });
+  gate.resolve(); await pending;
+  expect(refresh).toHaveBeenCalledExactlyOnceWith(first, doc.viewState);
+  expect(f.adapters[2].mount).not.toHaveBeenCalled();
+  expect(f.events.filter(e => e.type === 'ready').map(e => e.stamp.bufferRevision)).toEqual([0, 2]);
+  expect(first.dispose).toHaveBeenCalledOnce();
+  expect(f.surface.remove).not.toHaveBeenCalled();
+  expect(f.surface.stage).toHaveBeenCalledOnce();
+  expect(f.host.isInteractive(doc.id, 1)).toBe(true);
+  await f.host.clear(2);
+  expect(f.surface.remove).toHaveBeenCalledExactlyOnceWith(f.surface.stage.mock.results[0].value);
+  await f.host.dispose();
+});
+
+it('requires the same activation and a new baseline before offering a surface for refresh', async () => {
+  const refresh = vi.fn(() => undefined);
+  const f = fixture(undefined, undefined, undefined, refresh);
+  const doc = { ...entry, kind: 'markdown', viewState: defaultViewState('markdown') } as DocumentEntry;
+  const disk = (revision: number, baseVersion?: string) => ({ ...snapshot(revision, 'text', 'markdown'), baseVersion });
+  const activate = (generation: number, revision: number, baseVersion?: string) => f.host.activate(doc, generation,
+    { snapshot: disk(revision, baseVersion), resources: f.parent, resourceScopeToken: 'scope' });
+  await activate(1, 0);
+  await f.host.update(disk(1, 'base'), { immediate: true });
+  await f.host.update(disk(2, 'base'), { immediate: true });
+  await activate(2, 3, 'reopened');
+  expect(refresh).not.toHaveBeenCalled();
+  await f.host.update(disk(4, 'external'), { immediate: true });
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(f.surface.commit).toHaveBeenCalledTimes(5);
   await f.host.dispose();
 });

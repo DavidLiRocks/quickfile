@@ -102,6 +102,9 @@ export interface TextPreviewInput {
 }
 export interface TextPreviewAdapter extends PreviewCapabilities {
   prepareText(input: TextPreviewInput, context: RenderContext): Promise<void>;
+  /** Synchronously restore and take ownership of the existing body. A refusal
+   * or error must leave the previous adapter and its surface intact. */
+  tryRefresh?(previous: TextPreviewAdapter, state: ViewState): readonly OutlineItem[] | undefined;
   mount(container: HTMLElement): Promise<void>;
   restore(state: ViewState): Promise<void>;
   capture(): ViewState;

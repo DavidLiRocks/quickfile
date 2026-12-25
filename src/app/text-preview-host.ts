@@ -24,7 +24,7 @@ export type TextPreviewHostEvent = Readonly<{ stamp: PreviewStamp }> & (
   | { type: 'captured'; viewState: ViewState }
 );
 interface Run {
-  stamp: PreviewStamp; abort: AbortController; searchAbort: AbortController; search?: PreviewSearchTarget; scope: ResourceScope; adapter?: TextPreviewAdapter;
+  stamp: PreviewStamp; baseVersion?: string; abort: AbortController; searchAbort: AbortController; search?: PreviewSearchTarget; scope: ResourceScope; adapter?: TextPreviewAdapter;
   container?: HTMLElement; notices: RendererEvent[]; disposal?: Promise<void>; viewRevision: number; allowHtmlScripts?: boolean;
 }
 /** Owns only run-local resources. The activation's independent native scope belongs to its caller. */
@@ -72,7 +72,7 @@ export class TextPreviewHost {
     this.revokeHtmlScripts(); this.cancel();
     if (this.entry?.id !== entry.id) this.release();
     this.entry = entry; this.input = { ...input, snapshot: Object.freeze({ ...input.snapshot }) };
-    return this.request(false);
+    return this.request('render');
   }
   update(snapshot: TextSnapshot, options?: { immediate?: boolean }): Promise<void> {
     if (!this.entry || !this.input || this.disposed) return Promise.resolve();
@@ -80,13 +80,13 @@ export class TextPreviewHost {
     if (snapshot.bufferRevision < this.input.snapshot.bufferRevision) return Promise.resolve();
     this.revokeHtmlScripts();
     this.input = { ...this.input, snapshot: Object.freeze({ ...snapshot }) };
-    return this.request(!options?.immediate);
+    return this.request(options?.immediate ? 'replace' : 'edit');
   }
   reload(generation?: number): Promise<void> {
     if (!this.entry || !this.input || this.disposed) return Promise.resolve();
     if (generation !== undefined) this.advance(generation);
     this.revokeHtmlScripts();
-    return this.request(false);
+    return this.request('render');
   }
   /** Remove both staged and visible author-script pages before scheduling their replacement. */
   revokeHtmlScripts(): void {
@@ -148,14 +148,14 @@ export class TextPreviewHost {
     this.generation = generation;
     this.cancelIdle();
   }
-  private request(debounce: boolean): Promise<void> {
+  private request(reason: 'render' | 'edit' | 'replace'): Promise<void> {
     this.cancelIdle();
     this.cancel();
     const stamp = this.requested = Object.freeze({ documentId: this.entry!.id, rendererGeneration: this.generation, bufferRevision: this.input!.snapshot.bufferRevision, requestId: crypto.randomUUID() });
     this.committed?.searchAbort.abort();
     this.committed?.adapter?.setInteractive?.(false);
     this.emit({ type: 'pending', stamp, renderedRevision: this.committed?.stamp.bufferRevision ?? null });
-    if (!debounce) return this.start(stamp, this.input!);
+    if (reason !== 'edit') return this.start(stamp, this.input!, reason === 'replace');
     return new Promise(resolve => {
       this.settleTimer = resolve;
       this.timer = setTimeout(() => { this.timer = undefined; this.settleTimer = undefined; void this.start(stamp, this.input!).then(resolve); }, this.options.debounceMs ?? 200);
@@ -163,9 +163,9 @@ export class TextPreviewHost {
   }
   private current(run: Run): boolean { return !this.disposed && !run.abort.signal.aborted && !!this.requested && sameStamp(run.stamp, this.requested); }
   private currentBody(run: Run): boolean { return this.committed === run && this.current(run); }
-  private async start(stamp: PreviewStamp, input: TextPreviewActivation): Promise<void> {
+  private async start(stamp: PreviewStamp, input: TextPreviewActivation, replacement = false): Promise<void> {
     if (!this.requested || !sameStamp(stamp, this.requested) || this.disposed) return;
-    const run: Run = { stamp, abort: new AbortController(), searchAbort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0, allowHtmlScripts: input.allowHtmlScripts };
+    const run: Run = { stamp, baseVersion: input.snapshot.baseVersion, abort: new AbortController(), searchAbort: new AbortController(), scope: childScope(input.resources), notices: [], viewRevision: 0, allowHtmlScripts: input.allowHtmlScripts };
     this.preparing++;
     this.pending = run;
     try {
@@ -176,22 +176,34 @@ export class TextPreviewHost {
       run.adapter = adapter; adapter.setInteractive?.(false);
       await adapter.prepareText({ ...input, stamp }, context);
       if (!this.current(run)) return;
-      run.container = this.options.surface.stage();
-      await adapter.mount(run.container);
-      if (!this.current(run)) return;
-      let revision: number;
-      do {
-        revision = this.committed?.viewRevision ?? 0;
-        const saved = this.capture(), view = this.entry!.viewState;
-        // Retain the live reading position, but apply the latest workspace
-        // preferences when a mode/synchronization change rebuilds this body.
-        await adapter.restore(saved && saved.kind === view.kind && saved.kind !== 'pdf' && view.kind !== 'pdf'
-          ? { ...saved, ...textPreferences(view),
-            ...('syncEnabled' in view ? { syncEnabled: view.syncEnabled } : {}) } : view);
+      const old = this.committed;
+      let outline: readonly OutlineItem[] | undefined;
+      if (replacement && old?.adapter && old.container && adapter.tryRefresh
+        && old.baseVersion && run.baseVersion && old.baseVersion !== run.baseVersion
+        && old.stamp.documentId === stamp.documentId && old.stamp.rendererGeneration === stamp.rendererGeneration
+        && stamp.bufferRevision > old.stamp.bufferRevision) {
+        const state = this.restoreState();
         if (!this.current(run)) return;
-      } while (revision !== (this.committed?.viewRevision ?? 0));
-      const outline = adapter.getOutline(), old = this.committed;
-      this.options.surface.commit(run.container);
+        outline = adapter.tryRefresh(old.adapter, state);
+      }
+      if (outline && old) {
+        // No await between the final stamp check, DOM handoff and ownership
+        // change. Retire the old searches, callbacks and resources as usual.
+        run.container = old.container;
+        old.container = undefined;
+      } else {
+        run.container = this.options.surface.stage();
+        await adapter.mount(run.container);
+        if (!this.current(run)) return;
+        let revision: number;
+        do {
+          revision = old?.viewRevision ?? 0;
+          await adapter.restore(this.restoreState());
+          if (!this.current(run)) return;
+        } while (revision !== (old?.viewRevision ?? 0));
+        outline = adapter.getOutline();
+        this.options.surface.commit(run.container);
+      }
       this.committed = run; this.pending = undefined;
       if (old) void this.disposeRun(old);
       adapter.setInteractive?.(true);
@@ -204,6 +216,13 @@ export class TextPreviewHost {
         this.emit({ type: 'failed', stamp, error: normalizeError(cause, stamp.requestId), retainedBody: !!this.committed, renderedRevision: this.committed?.stamp.bufferRevision ?? null });
       }
     } finally { if (this.committed !== run) void this.disposeRun(run); this.preparing--; this.armIdle(); }
+  }
+  private restoreState(): ViewState {
+    const saved = this.capture(), view = this.entry!.viewState;
+    // Keep the live reading position and the latest workspace preferences.
+    return saved && saved.kind === view.kind && saved.kind !== 'pdf' && view.kind !== 'pdf'
+      ? { ...saved, ...textPreferences(view),
+        ...('syncEnabled' in view ? { syncEnabled: view.syncEnabled } : {}) } : view;
   }
   private publish(run: Run, event: RendererEvent): void {
     if (!this.current(run)) return;

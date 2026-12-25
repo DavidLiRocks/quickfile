@@ -4,6 +4,8 @@ import { assertDocumentSize, LIMITS } from '../../domain/limits';
 import { readerError, ReaderFailure } from '../../domain/errors';
 import type { OutlineItem, OutlineTarget } from '../../domain/outline';
 import type { AuthorizedDocument, RenderContext, RendererAdapter, ResourceAuthority, SourceViewport, TextPreviewAdapter, TextPreviewInput } from '../contracts';
+import { resourceAuthorityToken } from '../contracts';
+import { paragraphPatch } from './paragraph-refresh';
 import { BlockMap } from './block-map';
 import { LayoutAnchor } from './layout-anchor';
 import { MarkdownLayoutFailure } from './layout-budget';
@@ -37,6 +39,17 @@ function canDisableAutomaticSpacing(paragraph: Element): boolean {
   const text = paragraph.textContent;
   return text !== null && text.length >= 256 && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
     && !paragraph.querySelector(':not(strong, em, a, del, s, mark, code)');
+}
+
+function sanitizeChunk(html: string): DocumentFragment {
+  try {
+    return DOMPurify.sanitize(html, {
+      RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
+      ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram', 'data-qf-math'],
+      FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
+      FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
+    });
+  } finally { DOMPurify.removed.length = 0; }
 }
 
 export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
@@ -193,12 +206,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       this.check();
       let fragment: DocumentFragment;
       try {
-        fragment = DOMPurify.sanitize(html, {
-          RETURN_DOM_FRAGMENT: true, ALLOW_DATA_ATTR: false,
-          ADD_ATTR: ['data-qf-node', 'data-qf-resource', 'data-qf-diagram', 'data-qf-math'],
-          FORBID_TAGS: ['style', 'script', 'iframe', 'svg', 'math', 'form', 'object', 'embed', 'link', 'meta', 'base'],
-          FORBID_ATTR: ['href', 'src', 'srcset', 'style', 'id', 'name', 'action', 'formaction', 'poster', 'background'],
-        });
+        fragment = sanitizeChunk(html);
         // Keep native table layout and scroll only its viewport, including for raw HTML.
         for (const table of fragment.querySelectorAll('table')) {
           const viewport = element('div', 'qf-md-table-scroll');
@@ -252,7 +260,41 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     if (this.alive() && empty) this.context!.publish({ type: 'empty' });
   }
 
-  async restore(state: ViewState): Promise<void> {
+  tryRefresh(previous: TextPreviewAdapter, state: ViewState): readonly OutlineItem[] | undefined {
+    if (!(previous instanceof MarkdownAdapter) || !previous.alive() || previous.interactive
+      || !previous.previewOnly || !this.previewOnly || !previous.root || !previous.preview || !previous.content
+      || !this.parsed || !previous.parsed || state.kind !== 'markdown' || this.root
+      || previous.options.createParser || this.options.createParser || previous.sourceViewport !== this.sourceViewport
+      || !previous.input || !this.input || previous.input.documentId !== this.input.documentId
+      || !resourceAuthorityToken(this.input) || resourceAuthorityToken(previous.input) !== resourceAuthorityToken(this.input)) return;
+    this.check();
+    const patch = paragraphPatch(previous.content, previous.parsed, this.parsed, sanitizeChunk);
+    if (!patch) return;
+    const { current, replacement } = patch;
+    if (canDisableAutomaticSpacing(replacement)) replacement.setAttribute('data-qf-spaced', '');
+    const outline = this.getOutline();
+    const { scrollTop, scrollLeft } = previous.preview;
+    this.root = previous.root; this.preview = previous.preview; this.content = previous.content;
+    this.mountedNodes = previous.mountedNodes;
+    // Transfer only DOM. Rebuild the map, search target and listeners for this
+    // run. The old run still owns the root if synchronous restoration fails.
+    try {
+      current.replaceWith(replacement);
+      for (const node of this.content.querySelectorAll<HTMLElement>('[data-qf-node]')) this.nodes.set(node.dataset.qfNode!, node);
+      this.restoreState(state);
+      this.installEvents(); this.observe(); this.check();
+    } catch (cause) {
+      this.root = undefined;
+      replacement.replaceWith(current);
+      previous.preview.scrollTop = scrollTop; previous.preview.scrollLeft = scrollLeft;
+      throw cause;
+    }
+    previous.root = undefined;
+    return outline;
+  }
+
+  async restore(state: ViewState): Promise<void> { this.restoreState(state); }
+  private restoreState(state: ViewState): void {
     this.check(); if (state.kind !== 'markdown' || !this.preview) return;
     this.cancelNavigation();
     this.scroll.navigation(); this.scroll.driver = state.driver === 'preview' ? 'preview' : 'source'; this.scroll.setEnabled(state.syncEnabled);
