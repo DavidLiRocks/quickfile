@@ -396,6 +396,9 @@ export class EditingRuntime {
       }
       this.previewFailure = event.error;
       this.workspace.setPreviewStatus({ documentId: run.entry.id, failed: true, stale: true, message: errorMessageRef(event.error) });
+      if (!event.retainedBody && event.error.code === 'TOO_MANY_NODES' && run.entry.kind === 'markdown') {
+        this.workspace.showMarkdownSourceAfterLimit(run.entry.id);
+      }
       this.previewDiagnostic(event.error, event, 'parse');
       this.options.onEvent({ ...stamp, type: 'failed', error: event.error, retainedBody: event.retainedBody }); this.notify();
     } else if (event.type === 'captured') this.options.onEvent({ ...stamp, type: 'captured', viewState: this.workspace.captureView(event.viewState) ?? event.viewState });

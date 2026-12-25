@@ -32,6 +32,7 @@ interface RenderRun {
   readonly restoreState: ViewState;
   viewRevision: number;
   readonly notices: RendererEvent[];
+  stagedOutline?: readonly OutlineItem[];
   adapter?: RendererAdapter;
   read?: AuthorizedRead;
   container?: HTMLElement;
@@ -248,8 +249,10 @@ export class RendererHost {
         await run.adapter.restore(retained ? this.captureRun(retained) ?? run.restoreState : run.restoreState);
         if (!this.current(run)) return;
       } while (retained && retained === this.committed && retained.viewRevision !== viewRevision);
-      const outline = run.adapter.getOutline();
+      run.stagedOutline = run.adapter.getOutline();
       if (candidate) { await candidate.beforeCommit(); if (!this.current(run) || candidate.signal.aborted) return; }
+      const outline = run.stagedOutline;
+      run.stagedOutline = undefined;
       const old = this.committed;
       this.options.surface.commit(run.container);
       this.committed = run;
@@ -286,6 +289,9 @@ export class RendererHost {
   private publish(run: RenderRun, event: RendererEvent): void {
     if (this.disposed || run.abort.signal.aborted || this.activeDocumentId !== run.entry.id) return;
     if (this.committed !== run) {
+      // PDF bookmarks may arrive between the final snapshot and adoption.
+      // Keep the newest result private until this candidate actually commits.
+      if (event.type === 'outline' && run.stagedOutline && this.current(run)) run.stagedOutline = event.outline;
       // Outline is read after restore, and provisional positions must not replace the
       // requested anchor. Preserve preparation diagnostics only for a successful commit.
       if (this.current(run) && (event.type === 'diagnostic' || event.type === 'empty' || event.type === 'current-heading')) {

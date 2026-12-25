@@ -121,8 +121,46 @@ test('Fit page centers the current page through navigation, resize and restore',
   await page.setViewportSize({ width: 900, height: 920 });
   await fits(200);
 });
+test('the first page remains usable while the worker is waiting for outline data', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => { window.pdfTest.holdNextOutline(); void window.pdfTest.open('range'); });
+  await page.waitForFunction(() => window.pdfTest.outlinePaused());
+  await expect(page.locator('#reader')).toHaveAttribute('data-ready', 'true');
+  const stats = await page.evaluate(() => window.pdfTest.stats());
+  expect(stats.outline).toEqual([]);
+  expect(stats.dark).toBeGreaterThan(100);
+  expect(stats.text).toContain('Selectable offline text 1');
+  await page.evaluate(() => window.pdfTest.resumeOutline());
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().outline.length)).toBe(4);
+  const late = await page.evaluate(() => window.pdfTest.stats());
+  expect(late.currentOutline).toBe(late.outline[0].id);
+  const published = late.events.filter(event => event.type === 'outline').at(-1);
+  expect(published?.outline.flatMap(item => [item.id, ...item.children.map(child => child.id)])).toEqual(late.outline.map(item => item.id));
+});
+test('a stalled page restore times out and releases the worker before retry', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('range', true));
+  // Let the first viewport and its two prefetched neighbors finish before
+  // intercepting a paint. Otherwise a neighbor can consume the pause.
+  await expect(page.locator('[data-page="3"]')).toHaveAttribute('data-state', 'ready');
+  await page.clock.install();
+  const result = page.evaluate(() => {
+    window.pdfTest.pausePaint();
+    const view = window.pdfTest.capture();
+    return window.pdfTest.restore({ ...view, page: 150 }).then(() => 'unexpected', e => e.error?.code);
+  });
+  await page.waitForFunction(() => window.pdfTest.paintPaused());
+  await expect(page.locator('[data-page="150"] canvas')).toBeAttached();
+  await page.clock.fastForward(30_001);
+  await page.clock.fastForward(501);
+  expect(await result).toBe('PDF_TIMEOUT');
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().workers)).toBe(0);
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('[data-page="1"] .qf-pdf-text')).toContainText('Selectable offline text 1');
+});
 test('native bookmarks, internal links and trusted external intent ignore active document actions', async ({ page }) => {
   await ready(page);
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().outline.length)).toBe(4);
   const stats = await page.evaluate(() => window.pdfTest.stats());
   expect(stats.outline.map(item => item.label)).toEqual(['Start', 'Start duplicate', 'Middle', 'Broken bookmark']);
   expect(stats.outline[1].level).toBe(2); expect(stats.outline[3].target).toBeNull(); expect(stats.outline[3].reason).toContain('has no valid target');

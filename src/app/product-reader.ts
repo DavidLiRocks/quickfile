@@ -10,6 +10,7 @@ import type { PdfWorkspaceCommand } from '../ui/reading-workspace';
 import type { DocumentHistoryContext } from '../ui/document-history-popup';
 import { EditingRuntime, type EditingRuntimeOptions } from './editing-runtime';
 import { appI18n, messageRef } from '../i18n/app';
+import { errorMessageRef } from '../ui/messages';
 
 export interface ProductReaderOptions {
   root: HTMLElement; source: DocumentSource; factory: RendererFactory;
@@ -41,7 +42,16 @@ export class ProductReader {
         const active = this.active;
         if (!active || active.binaryGeneration !== event.generation || active.entry.id !== event.documentId) return;
         if (event.type === 'ready') { this.find?.close(false); this.ready = true; this.failure = undefined; this.notify(); }
-        if (event.type === 'failed') { this.ready = event.retainedBody && this.binary.isInteractive(event.documentId, event.generation); this.failure = event.error; this.notify(); }
+        if (event.type === 'failed') {
+          this.ready = event.retainedBody && this.binary.isInteractive(event.documentId, event.generation);
+          this.failure = event.error;
+          // The editing workspace replaces the shell's error banner. A failed
+          // first open has no committed adapter to publish a status of its own.
+          if (!event.retainedBody && active.entry.kind === 'pdf') {
+            this.editing?.workspace.setPreviewStatus({ documentId: event.documentId, failed: true, message: errorMessageRef(event.error) });
+          }
+          this.notify();
+        }
         options.onEvent({ ...event, generation: active.domainGeneration });
       } });
     this.binary.subscribePreviewStatus(status => {
@@ -103,6 +113,7 @@ export class ProductReader {
       if (this.editing) {
         const presentation = this.editing.workspace.setDocument(entry);
         if (!presentation.accepted) throw new Error(presentation.reason);
+        if (!reload) this.editing.workspace.setPreviewStatus(null);
         await this.editing.clear();
         if (intent !== this.intent) return;
       }

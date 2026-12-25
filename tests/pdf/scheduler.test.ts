@@ -2,6 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { canvasSize, PageIndex, PageScheduler, pagePriority, validPageInput } from '../../src/renderers/pdf/page-scheduler';
 
 describe('PDF page geometry and bounded scheduling', () => {
+  it('distinguishes a failed renderer from an eviction even if the renderer throws AbortError', async () => {
+    const scheduler = new PageScheduler(async () => { throw new DOMException('Worker stopped', 'AbortError'); }, () => {});
+    scheduler.update({ first: 1, last: 1, start: 1, end: 1 });
+    await expect(scheduler.waitFor(1)).rejects.not.toMatchObject({ name: 'AbortError' });
+    await expect(scheduler.waitFor(1)).rejects.not.toMatchObject({ name: 'AbortError' });
+    await scheduler.dispose();
+  });
   it('preserves anchors through mixed-size correction and both zoom modes', () => {
     const index = new PageIndex(1000, { width: 600, height: 800 }); index.layout(900, { mode: 'fit-width' });
     const anchor = { page: 743, pageRatio: 0.371 };
