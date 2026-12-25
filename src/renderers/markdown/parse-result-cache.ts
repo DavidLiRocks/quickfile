@@ -11,7 +11,8 @@ export interface ParseResultKey {
   readonly revision: number;
   readonly baseVersion: string;
 }
-interface Entry { readonly key: ParseResultKey; readonly exactText: string; readonly parsed: ParsedMarkdown; readonly charge: number; used: number }
+type Payload = ParsedMarkdown | Uint8Array;
+interface Entry { readonly key: ParseResultKey; readonly payload: Payload; readonly charge: number; used: number }
 function validKey(key: ParseResultKey): boolean {
   return key.parserEpoch === MARKDOWN_PARSER_EPOCH && typeof key.documentId === 'string' && !!key.documentId
     && Number.isSafeInteger(key.revision) && key.revision >= 0 && typeof key.baseVersion === 'string' && !!key.baseVersion;
@@ -42,10 +43,10 @@ export function chargedBytes(value: unknown): number {
   };
   return visit(value, 0);
 }
-const canonical = new WeakSet<ParsedMarkdown>();
+const canonical = new WeakMap<ParsedMarkdown, 'worker' | 'custom'>();
 /** Only the built-in Worker's structured-clone reply transfers exclusive ownership.
  * Custom parsers and callers keep their mutable result; copy that boundary once.
- * Cache hits share the private frozen graph and never clone the full result. */
+ * Only transferred models have the parser's known, lossless JSON shape. */
 export function canonicalParsed(parsed: ParsedMarkdown, transferred = false): ParsedMarkdown {
   if (canonical.has(parsed)) return parsed;
   const owned = transferred ? parsed : structuredClone(parsed);
@@ -55,8 +56,48 @@ export function canonicalParsed(parsed: ParsedMarkdown, transferred = false): Pa
     for (const child of Object.values(item)) if (child !== null && typeof child === 'object') pending.push(child);
     Object.freeze(item);
   }
-  canonical.add(owned); return owned;
+  canonical.set(owned, transferred ? 'worker' : 'custom'); return owned;
 }
+
+interface ReportIndex {
+  strings: string[];
+  lines: number[];
+  chunks: [string, number][];
+  metadata: Omit<ParsedMarkdown, 'text' | 'chunks'>;
+}
+
+/** Index repeated source lines and rendered bodies independently. Opening tags
+ * often differ only by block ID. Keep them verbatim and never interpret HTML.
+ * Encoding the index detaches substrings from the original document and makes
+ * the entire retained payload (including metadata) directly chargeable. */
+function indexReport(parsed: ParsedMarkdown, available: number): Uint8Array | undefined {
+  const { text, chunks, ...metadata } = parsed;
+  const ids = new Map<string, number>();
+  const intern = (value: string): number => {
+    const existing = ids.get(value);
+    if (existing !== undefined) return existing;
+    const id = ids.size;
+    ids.set(value, id);
+    return id;
+  };
+  const lines = text.split('\n').map(intern);
+  const bodies = chunks.map((html): [string, number] => {
+    const split = html.indexOf('>') + 1;
+    return [html.slice(0, split), intern(html.slice(split))];
+  });
+  const index: ReportIndex = { strings: [...ids.keys()], lines, chunks: bodies, metadata };
+  // Bound temporary serialization work even when markup expands heavily.
+  if (chargedBytes(index) > 2 * available) return;
+  const bytes = new TextEncoder().encode(JSON.stringify(index));
+  return bytes.byteLength <= available ? bytes : undefined;
+}
+
+function readReport(bytes: Uint8Array, exactText: string): ParsedMarkdown | undefined {
+  const { strings, lines, chunks, metadata }: ReportIndex = JSON.parse(new TextDecoder().decode(bytes));
+  if (lines.map(id => strings[id]).join('\n') !== exactText) return;
+  return canonicalParsed({ ...metadata, text: exactText, chunks: chunks.map(([tag, id]) => tag + strings[id]) }, true);
+}
+
 export function copyOutline(items: readonly OutlineItem[]): OutlineItem[] {
   return items.map(item => ({ ...item, target: item.target ? { ...item.target } : null, children: copyOutline(item.children) }));
 }
@@ -79,31 +120,43 @@ export class MarkdownParseResultCache {
   lookup(key: ParseResultKey, exactText: string, signal: AbortSignal): ParsedMarkdown | undefined {
     this.check(signal); if (!validKey(key)) return;
     const entry = this.entries.get(key.documentId);
-    if (entry && entry.key.parserEpoch === key.parserEpoch && entry.key.revision === key.revision && entry.key.baseVersion === key.baseVersion && entry.exactText === exactText) {
-      entry.used = ++this.access;
-      this.entries.delete(key.documentId); this.entries.set(key.documentId, entry);
-      this.check(signal); return entry.parsed;
+    if (entry && entry.key.parserEpoch === key.parserEpoch && entry.key.revision === key.revision && entry.key.baseVersion === key.baseVersion) {
+      const parsed = entry.payload instanceof Uint8Array ? readReport(entry.payload, exactText) : entry.payload;
+      if (parsed?.text === exactText) {
+        entry.used = ++this.access;
+        this.entries.delete(key.documentId); this.entries.set(key.documentId, entry);
+        this.check(signal); return parsed;
+      }
     }
     if (entry) this.remove(key.documentId);
     return undefined;
   }
   admit(key: ParseResultKey, exactText: string, parsed: ParsedMarkdown, signal: AbortSignal): boolean {
     this.check(signal); if (!validKey(key) || parsed.text !== exactText) return false;
-    // Both the exact input and parsed.text are charged as UTF-16 payloads.
-    // Skip walking an entire model when these alone already exceed the cap.
-    if (4 * exactText.length > PARSE_CACHE_LIMITS.entryBytes) {
-      this.remove(key.documentId);
-      return false;
-    }
+    this.remove(key.documentId);
+    // Preserve the small-model fast path and skip indexing very large inputs.
+    const needsIndex = 4 * exactText.length > PARSE_CACHE_LIMITS.entryBytes;
+    if (needsIndex && (canonical.get(parsed) !== 'worker' || exactText.length > PARSE_CACHE_LIMITS.entryBytes)) return false;
     const ownedKey: ParseResultKey = Object.freeze({ parserEpoch: key.parserEpoch, documentId: key.documentId, revision: key.revision, baseVersion: key.baseVersion });
-    let charge: number;
-    try { charge = 256 + 2 * key.documentId.length + chargedBytes(ownedKey) + chargedBytes(exactText) + chargedBytes(parsed); }
-    catch { return false; }
-    this.check(signal); this.remove(key.documentId);
-    if (charge > PARSE_CACHE_LIMITS.entryBytes || charge > PARSE_CACHE_LIMITS.bytes) return false;
-    const owned = canonicalParsed(parsed); this.check(signal);
+    let charge = 256 + 2 * key.documentId.length + chargedBytes(ownedKey);
+    if (charge >= PARSE_CACHE_LIMITS.entryBytes) return false;
+    let payload: Payload;
+    try {
+      if (needsIndex) {
+        charge += 128; // Byte view and backing buffer.
+        const bytes = indexReport(parsed, PARSE_CACHE_LIMITS.entryBytes - charge);
+        if (!bytes) return false;
+        payload = bytes;
+        charge += bytes.byteLength;
+      } else {
+        charge += chargedBytes(exactText) + chargedBytes(parsed);
+        if (charge > PARSE_CACHE_LIMITS.entryBytes) return false;
+        payload = canonicalParsed(parsed);
+      }
+    } catch { return false; }
+    this.check(signal);
     while (this.entries.size >= PARSE_CACHE_LIMITS.entries || this.usedBytes + charge > PARSE_CACHE_LIMITS.bytes) this.remove(this.entries.keys().next().value!);
-    this.entries.set(ownedKey.documentId, { key: ownedKey, exactText, parsed: owned, charge, used: ++this.access }); this.usedBytes += charge; return true;
+    this.entries.set(ownedKey.documentId, { key: ownedKey, payload, charge, used: ++this.access }); this.usedBytes += charge; return true;
   }
   /** Capture a watermark, not model copies. New/replaced/reused entries survive an old idle job. */
   prepareIdleTrim(protectedIds: readonly (string | undefined)[]): () => void {
