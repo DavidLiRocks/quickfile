@@ -29,6 +29,12 @@ function text(element: P.Element): string {
 }
 function hash(value: string): string { let n = 2166136261; for (let i = 0; i < value.length; i++) n = Math.imul(n ^ value.charCodeAt(i), 16777619); return (n >>> 0).toString(36); }
 function remove(parent: P.ParentNode, node: P.ChildNode): void { parent.childNodes.splice(parent.childNodes.indexOf(node), 1); }
+// Empty templates are inert and valid in script positions, including the head and tables.
+function markScript(parent: P.ParentNode, node: P.Element, name: 'data-qf-script' | 'data-qf-json', index: number): void {
+  const marker = tree.createElement('template', htmlNames.NS.HTML, [{ name, value: String(index) }]) as P.Template;
+  tree.setTemplateContent(marker, tree.createDocumentFragment());
+  marker.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = marker;
+}
 
 /** Entire function runs in a terminable worker. No user HTML is attached to a live DOM. */
 export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, signal: AbortSignal, options: HtmlParseOptions = {}): Promise<HtmlDocument> {
@@ -58,6 +64,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   const html = document.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'html')!;
   const body = html.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'body')!;
   const scripts: HtmlLocalScript[] = [], inlineScripts: string[] = [];
+  const jsonBlocks: { id: string; text: string }[] = [];
   const scan: Array<{ node: P.Node; retained: boolean }> = [{ node: html, retained: true }];
   let shell = true, shellScripts = 0;
   while (scan.length) {
@@ -94,6 +101,16 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     if (tag === 'script' && (localShell || allowScripts) && node.namespaceURI === htmlNames.NS.HTML) {
       const type = attr(node, 'type').trim().toLowerCase();
       const external = hasAttr(node, 'src');
+      if (allowScripts && !external && type === 'application/json') {
+        const id = attr(node, 'id');
+        if (!id || id.length > 8192) { remove(parent, node); continue; }
+        markScript(parent, node, 'data-qf-json', jsonBlocks.length);
+        // The detached document serializes script text verbatim. Escape HTML parser
+        // state transitions without changing the value read by JSON.parse.
+        const text = rawText(node).replace(/<(?=!--|\/?script\b)/gi, '\\u003c');
+        jsonBlocks.push({ id, text });
+        continue;
+      }
       const module = type === 'module';
       let reference = attr(node, 'src').trim();
       const remote = external && scriptTypes.has(type) && resources.remoteUrl(reference);
@@ -105,11 +122,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
         reference = `__qf_inline_${inlineScripts.length}.js`;
         inlineScripts.push(rawText(node));
       }
-      // An empty template is inert and valid wherever a script can appear
-      // (including the head, tables and select elements).
-      const marker = tree.createElement('template', htmlNames.NS.HTML, [{ name: 'data-qf-script', value: String(scripts.length) }]) as P.Template;
-      tree.setTemplateContent(marker, tree.createDocumentFragment());
-      marker.parentNode = parent; parent.childNodes[parent.childNodes.indexOf(node)] = marker;
+      markScript(parent, node, 'data-qf-script', scripts.length);
       scripts.push({ reference, module,
         ...(remote && attr(node, 'integrity') ? { integrity: attr(node, 'integrity') } : {}),
         ...(remote && (hasAttr(node, 'crossorigin') || hasAttr(node, 'integrity')) ? { anonymous: true } : {}),
@@ -227,6 +240,8 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       }
     }
     const heading = inBody && /^h[1-6]$/.test(tag);
+    // Only report headings may recover this ID, which collides with Document.title.
+    if (allowScripts && heading && originalId === 'title') put(node, 'data-qf-heading-title', '');
     let anchorId: string | undefined;
     if (inBody && (heading || originalId || originalName || blockTags.has(tag))) {
       const label = heading ? text(node) : '';
@@ -268,6 +283,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   }
   assertHtmlLayout(document, signal);
   return { html: serializeOuter(html), ...(scripts.length ? { localScripts: scripts } : {}), ...(inlineScripts.length ? { inlineScripts } : {}),
+    ...(jsonBlocks.length && interactive ? { jsonBlocks } : {}),
     ...(resources.hasRemoteResources ? { hasRemoteResources: true as const } : {}),
     ...(hasEventHandlers ? { hasEventHandlers: true as const } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
     diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };

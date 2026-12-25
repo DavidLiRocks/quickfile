@@ -77,6 +77,28 @@ describe('non-executing HTML policy', () => {
     expect(staticResult.html).not.toMatch(/data-qf-script|<script|window\.steps/);
     expect(staticResult.html).toContain('Report');
   });
+  it('isolates named JSON from executable scripts and keeps it out of static previews', async () => {
+    const json = JSON.stringify({ rows: ['A'.repeat(100_000), '中文 & <text>'] });
+    const source = '<head><script id="dataset" type=" Application/JSON " onload="ignored()">' + json + '</script></head>'
+      + '<h1 id="title">Report</h1><h2 data-qf-heading-title>Other</h2>'
+      + '<template data-qf-json="0"></template><script type="application/json" id="remote" src="https://example.org/a.json"></script>'
+      + '<script type="application/json" id="local" src="data.json"></script>'
+      + '<script type="application/json" id="' + 'a'.repeat(8193) + '">ignored</script>'
+      + '<script>render()</script>';
+    const result = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowScripts: true, allowRemoteResources: true });
+    expect(result.jsonBlocks).toEqual([{ id: 'dataset', text: json }]);
+    expect(result.html).not.toContain(json);
+    expect(result.html).not.toMatch(/ignored|<script|example\.org|data\.json/);
+    expect(result.html.match(/data-qf-json=/g)).toHaveLength(1);
+    expect(result.html.match(/data-qf-heading-title=/g)).toHaveLength(1);
+    expect(result.inlineScripts).toEqual(['render()']);
+    expect(result.localScripts).toEqual([{ reference: '__qf_inline_0.js', module: false }]);
+    expect(result.hasRemoteResources).toBeUndefined();
+    expect(result.hasEventHandlers).toBeUndefined();
+    const offline = await parseHtmlBytes(bytes(source), noLoad, signal(), { allowLocalScripts: true });
+    expect(offline.jsonBlocks).toBeUndefined();
+    expect(offline.html).not.toMatch(/data-qf-json|data-qf-heading-title|dataset|render\(\)/);
+  });
   it('retains DOM cleanup and excludes non-JavaScript, forbidden sources and scripts in discarded subtrees', async () => {
     const source = '<body onload="ignored()"><p data-qf-script="0" onclick="ignored()">Report</p>'
       + '<a href="javascript:ignored()">Link</a><button disabled onclick="ignored()">Button</button>'

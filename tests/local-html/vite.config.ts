@@ -48,6 +48,8 @@ export default defineConfig({
             response.setHeader("Content-Security-Policy", product);
           if (path === "/__html-preview-create" && request.method === "POST") {
             let body = "";
+            // Large reports can split a UTF-8 character across request chunks.
+            request.setEncoding("utf8");
             request.on("data", (chunk) => {
               body += chunk;
             });
