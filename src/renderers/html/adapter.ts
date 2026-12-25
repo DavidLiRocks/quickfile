@@ -37,7 +37,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
   const commands = new Map<string, HtmlLinkLease>(); const linkTasks = new Set<Promise<unknown>>();
   const pending = new Map<string, { resolve(): void; reject(cause: unknown): void; timer: ReturnType<typeof setTimeout> }>();
   let requestId = 0, interactive = true;
-  let presentation = false;
+  let presentation = false, printing = false;
   let previewStamp: PreviewStamp | undefined, searchTarget: PreviewSearchTarget | undefined;
   let authority: ResourceAuthority | undefined, webPage: HtmlWebPageLease | undefined, pageTask: Promise<HtmlWebPageLease> | undefined;
   function check(): void { if (disposed) throw abortHtml(); signal.throwIfAborted(); }
@@ -130,6 +130,7 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       }
       const bridge = doc.createElement('script'); bridge.src = '__qf_bridge.js'; bridge.defer = true;
       bridge.dataset.qfToken = token; bridge.dataset.qfGeneration = String(context!.generation); bridge.dataset.qfScripted = 'true';
+      if (allowScripts && !usesWindowsPreviewRuntime()) bridge.dataset.qfPrint = 'true';
       doc.body.append(bridge);
       // Served from a distinct native origin with a response CSP; no inherited app CSP.
       return '<!doctype html>' + doc.documentElement.outerHTML;
@@ -230,6 +231,14 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
             }
             else if (data.type === 'POSITION' && mounted && (!replaying || data.requestId)) acceptPosition(data);
             else if (data.type === 'DIAGNOSTIC') diagnose(data.payload.code as string);
+            else if (data.type === 'PRINT' && allowScripts && mounted && interactive && webPage?.print && !printing
+              && document.activeElement === current && navigator.userActivation?.isActive) {
+              // A scripted page knows its bridge token. Check browser activation in the trusted host too.
+              printing = true;
+              void webPage.print(data.payload.html as string)
+                .catch(cause => diagnose(normalizeError(cause, 'html-print').code))
+                .finally(() => { printing = false; });
+            }
             else if (data.type === 'LINK' && mounted && interactive) void activate(data.payload.linkId as string).catch(cause => { if (!signal.aborted) diagnose(normalizeError(cause, 'html-link').code); });
           };
           addEventListener('message', onMessage); container.append(current);

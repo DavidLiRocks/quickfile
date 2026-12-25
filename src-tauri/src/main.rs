@@ -22,6 +22,8 @@ mod fullscreen;
 #[cfg(unix)]
 mod fd_budget;
 mod html_preview;
+#[cfg(target_os = "macos")]
+mod html_print;
 mod immutable_snapshot;
 #[cfg(target_os = "macos")]
 mod list_search_commands;
@@ -1175,6 +1177,8 @@ fn main() {
                 read_resource_bytes,
                 html_preview::create_html_preview,
                 html_preview::close_html_preview,
+                #[cfg(target_os = "macos")]
+                html_print::print_html_preview,
                 #[cfg(windows)]
                 windows_preview_runtimes::read_preview_runtime,
                 restore_session,

@@ -27,6 +27,17 @@ describe('opaque product message policy', () => {
     expect(validHtmlEnvelope({ ...read, requestId: undefined }, 'parent')).toBe(false);
     expect(validHtmlEnvelope({ ...read, payload: { text: 'unsolicited' } }, 'parent')).toBe(false);
   });
+  it('accepts bounded print snapshots only from the current report, without native options', () => {
+    const source = {} as Window;
+    const data = { ...message, type: 'PRINT', payload: { html: '<p>print</p>' } };
+    expect(acceptHtmlMessage({ source, data }, source, token, 7)).toBe(true);
+    expect(validHtmlEnvelope(data, 'parent')).toBe(false);
+    expect(acceptHtmlMessage({ source, data }, source, token, 8)).toBe(false);
+    expect(validHtmlEnvelope({ ...data, requestId: 'qf-r-1' }, 'frame')).toBe(false);
+    for (const payload of [{}, { html: '' }, { html: 'a'.repeat(20 * 1024 * 1024 + 1) }, { html: 'x', silent: true }]) {
+      expect(validHtmlEnvelope({ ...data, payload }, 'frame')).toBe(false);
+    }
+  });
   it('rejects retired selection messages in both directions', () => {
     expect(validHtmlEnvelope({ ...message, type: 'SHARE_SELECTION', payload: { enabled: true } }, 'parent')).toBe(false);
     const selection = { left: 2, top: 2, right: 20, bottom: 18, text: 'text', tooLarge: false };

@@ -32,8 +32,13 @@ tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6" }
+dispatch2 = "0.3"
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+    "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWebpagePreferences",
+    "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "objc2-app-kit", "objc2-core-foundation", "block2",
+] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "NSSharingService", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "NSPasteboard", "block2",
+    "NSPrintInfo", "NSPrintOperation", "NSSharingService", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "NSPasteboard", "block2",
     "NSButton", "NSCursor", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSParagraphStyle",
     "NSPanel", "NSScreen", "NSView", "NSGraphics", "NSVisualEffectView", "NSControl", "NSTextField", "NSFont",
     "NSFontDescriptor", "NSColor", "NSImage", "NSImageView", "NSBitmapImageRep", "NSImageRep",

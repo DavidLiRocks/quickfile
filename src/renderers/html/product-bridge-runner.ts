@@ -1,3 +1,4 @@
+import { installReportPrint } from './report-print';
 import { runHtmlBridge } from './product-bridge';
 import { runHtmlSearchBridge } from '../../search/html-bridge';
 import { validHtmlEnvelope } from './product-protocol';
@@ -10,6 +11,7 @@ if (script instanceof HTMLScriptElement) {
   const generationText = script.getAttribute('data-qf-generation') ?? '';
   const generation = Number(generationText);
   if (/^[a-zA-Z0-9-]{16,128}$/.test(token) && /^\d{1,16}$/.test(generationText) && Number.isSafeInteger(generation)) {
+    if (script.dataset.qfPrint === 'true') installReportPrint(token, generation);
     const start = () => { runHtmlBridge({ token, generation }, validHtmlEnvelope); runHtmlSearchBridge({ token, generation }); };
     if (script.dataset.qfScripted === 'true') {
       for (const link of document.querySelectorAll<HTMLLinkElement>('link[data-qf-stylesheet]')) {

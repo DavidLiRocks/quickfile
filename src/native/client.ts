@@ -88,6 +88,7 @@ export function createNativeClient(call: Invoke = invoke) {
     binary('read_resource_bytes', { resourceToken, offset, length }, signal),
   createHtmlPreview: (resourceScopeToken: string, html: string, inlineScripts?: readonly string[], interactive?: boolean) =>
     command<string>('create_html_preview', { resourceScopeToken, html, ...(inlineScripts ? { inlineScripts } : {}), ...(interactive ? { interactive } : {}) }),
+  printHtmlPreview: (previewId: string, html: string) => command<void>('print_html_preview', { previewId, html }),
   closeHtmlPreview: (previewId: string) => command<void>('close_html_preview', { previewId }),
   finishClose: (requestId: string, exit: boolean, updateProof?: UpdateCloseProof, deferUpdate = false) =>
     command<void>('finish_close', { requestId, exit, ...(updateProof ? { updateProof } : {}), ...(deferUpdate ? { deferUpdate } : {}) }),
