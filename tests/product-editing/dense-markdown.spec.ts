@@ -2,6 +2,35 @@ import { expect, test } from '@playwright/test';
 import { denseMarkdown } from '../markdown/dense';
 import type {} from './fixture';
 
+test('a newer document wins while a dense preview is staged in the background', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?locale=en');
+  await page.waitForFunction(() => !!window.productTest);
+  const interrupted = await page.evaluate(async body => {
+    const workspace = window.productTest;
+    await workspace.open(['other']);
+    workspace.update('md', body);
+    const staged = new Promise<void>(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.rw-preview-root > [inert] .qf-md-preview-content strong')) return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(document.querySelector('.rw-preview-root')!, { childList: true, subtree: true });
+    });
+    const opening = workspace.open(['md']);
+    await staged;
+    const partial = document.querySelector('.rw-preview-root > [inert] .qf-md-preview-content')!;
+    const unfinished = !partial.textContent?.includes('EndBlock');
+    await workspace.app().activate('other');
+    await opening;
+    return unfinished;
+  }, denseMarkdown());
+  expect(interrupted).toBe(true);
+  await expect(page.locator('.qf-md-preview-content')).toHaveText(/Second document\./);
+  await expect(page.locator('.rw-preview-root > [inert]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.productTest.counts().commits)).toBe(0);
+});
+
 test('dense Markdown commits the whole document, searches across windows and switches cleanly', async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html?locale=en&watch-files');
   await page.waitForFunction(() => !!window.productTest);

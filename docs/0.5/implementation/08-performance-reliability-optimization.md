@@ -32,6 +32,8 @@ If the ordinary estimate exceeds the budget, the worker removes block separators
 
 The worker charges the compact DOM for the whole document, including all pools and math. Mount checks the sanitized result again, including table wrappers. Decoded resources and diagrams draw from the remaining budget. No section receives a fresh allowance. A single oversized block, an unshareable document or a compact representation over budget still fails explicitly. The workspace commits only after the full mount and restoration.
 
+During hidden, inert staging, a compact preview still yields and checks cancellation every 600 inserted nodes. Short batches can resume through a message task. Once 8 ms have elapsed, or while inserting a block of at least 600 nodes, the adapter uses the regular frame scheduler. Ordinary documents and visible surfaces keep their existing scheduling.
+
 ## Local verification
 
 Run these commands after the [frontend setup](../../../CONTRIBUTING.md). The browser suites need Chromium and WebKit.

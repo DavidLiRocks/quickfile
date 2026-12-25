@@ -191,7 +191,8 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
     const math = new Map((this.parsed.math ?? []).map(expression => [expression.id, expression]));
     if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
-    let batch = 0, index = 0;
+    const stagedWindows = !!this.paragraphs && container.inert;
+    let batch = 0, index = 0, frameStart = stagedWindows ? performance.now() : 0;
     for (const html of this.parsed.chunks) {
       const group = this.paragraphs?.at(index++);
       this.check();
@@ -243,7 +244,15 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         if (children.length) node.textContent = '';
         current.parent.appendChild(node); batch++;
         if (children.length) stack.push({ parent: node, children, index: 0 });
-        if (batch >= 600) { batch = 0; await this.nextFrame(); this.check(); }
+        if (batch >= 600) {
+          batch = 0;
+          // Hidden, inert windows do not paint until commit. Yield a task for
+          // each short batch, and wait for a frame after 8 ms or a large block.
+          const shortBatch = stagedWindows && count < 600 && performance.now() - frameStart < 8;
+          await this.nextFrame(shortBatch);
+          this.check();
+          if (stagedWindows && !shortBatch) frameStart = performance.now();
+        }
       }
     }
     for (const node of content.querySelectorAll<HTMLElement>('[data-qf-node]')) this.nodes.set(node.dataset.qfNode!, node);
@@ -353,7 +362,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private operationId(): string { return `markdown:${this.context?.generation ?? 0}`; }
   private alive(): boolean { return !this.disposed && !this.abort.signal.aborted && !!this.context && !this.context.signal.aborted && this.context.documentId === this.input?.documentId; }
   private check(): void { if (!this.alive()) throw abortError(); }
-  private async nextFrame(): Promise<void> {
+  private async nextFrame(taskOnly = false): Promise<void> {
     if (this.abort.signal.aborted) throw abortError();
     await new Promise<void>((resolve, reject) => {
       const signal = this.abort.signal;
@@ -368,7 +377,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       };
       const abort = () => finish(true);
       signal.addEventListener('abort', abort, { once: true });
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (taskOnly || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {
         // Hidden WK views also throttle nested timers. MessageChannel yields a
         // task without depending on painting or the background timer budget.
         channel = new MessageChannel(); channel.port1.onmessage = () => finish(); channel.port2.postMessage(null);
