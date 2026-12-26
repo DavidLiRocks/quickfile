@@ -27,6 +27,20 @@ node tests/m03-5/run-fd-probe.mjs
 node tests/m03-5/run-fd-probe.mjs --with-budget
 ```
 
+The current default runs the 28 Broker and four session tests offline, followed by
+Clippy with warnings denied. Use a populated Cargo cache and a private `TMPDIR`.
+The probe derives its lock from the captured `src-tauri/Cargo.lock` and records
+both digests in `lock-binding.json`. It compiles the production attachment code
+up to the desktop settings adapter. This checks the Broker against real files
+without launching the app.
+
+`--production-seal <directory>` requires a frozen product lock in the source
+inventory. An older `--shared-snapshot` without that input must supply its own
+unchanged `probe-Cargo.lock`. Incomplete or incompatible inputs fail the run.
+`--filter <name>` must match a passing test and only certifies that selection.
+
+#### Historical checkpoint
+
 这是生产bulk模块+真实Broker/真实临时文件的21场景原生检查，包含取消后dirty保存、两批同path交错/精确owner CAS、ACK丢响应/段重放、真实权限失败、1000个不同小文件、10000次重复路径输入的协议边界、30s/5min可控时钟和后台reaper。后两种规模不等同spec混合100KiB千文件基线或万文件压力报告。harness复制完整被测源依赖、仅给复制的Broker追加子模块声明；共享源不变。Cargo/lock/snapshot在自己的temp，专用可复用target为OS temp下quickfile-m03-5-native-target，不访问主dist。latest与历史快照源逐份SHA/变更清单分列；历史通过不替代最新依赖接线通过。
 
 当前Rust新模块的API、四handler/build/ACL、migration未Ready时原生路径分段暂存、picker原生起点、ACK后的前端发布/恢复见[接入契约](../../docs/0.3/implementation/m03-5-contracts.md)。旧reserve之前的入口缓冲仍由共享owner接线，没有在本目录冒充实际Finder产品验证。
