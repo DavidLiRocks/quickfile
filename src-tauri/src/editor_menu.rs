@@ -395,7 +395,7 @@ mod tests {
         let actions = menus.insert.iter().chain(&menus.format).chain(&menus.view).flatten();
         let labels = crate::settings::messages::NATIVE_KEYS.into_iter()
             .filter(|key| key.starts_with("menu.") || *key == "update.check")
-            .map(|key| message("en", key, &[]))
+            .map(|key| crate::settings::messages::native_menu_message("en", key, "ExampleReader"))
             .chain(actions.map(|action| action.title("en")));
         for label in labels {
             for word in label.split_whitespace() {

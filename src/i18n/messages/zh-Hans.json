@@ -117,7 +117,7 @@
   "menu.window": "窗口",
   "menu.open": "打开文件…",
   "menu.openRecentGenerated": "打开最近生成的文件",
-  "menu.quit": "退出 QuickFile",
+  "menu.quit": "退出 {appName}",
   "menu.pin": "固定或取消固定",
   "picker.open": "打开文档",
   "picker.reselect": "重新选择文档",
@@ -384,8 +384,8 @@
   "diagnostics.resourceCount": {
     "other": "有 {count} 项资源未加载"
   },
-  "menu.about": "关于 QuickFile",
-  "menu.hide": "隐藏 QuickFile",
+  "menu.about": "关于 {appName}",
+  "menu.hide": "隐藏 {appName}",
   "menu.hideOthers": "隐藏其他",
   "menu.cut": "剪切",
   "menu.copy": "复制",

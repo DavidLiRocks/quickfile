@@ -117,7 +117,7 @@
   "menu.window": "視窗",
   "menu.open": "開啟檔案…",
   "menu.openRecentGenerated": "開啟最近產生的檔案",
-  "menu.quit": "結束 QuickFile",
+  "menu.quit": "結束 {appName}",
   "menu.pin": "釘選或取消釘選",
   "picker.open": "開啟文件",
   "picker.reselect": "重新選擇文件",
@@ -384,8 +384,8 @@
   "diagnostics.resourceCount": {
     "other": "有 {count} 項資源未載入"
   },
-  "menu.about": "關於 QuickFile",
-  "menu.hide": "隱藏 QuickFile",
+  "menu.about": "關於 {appName}",
+  "menu.hide": "隱藏 {appName}",
   "menu.hideOthers": "隱藏其他",
   "menu.cut": "剪下",
   "menu.copy": "複製",

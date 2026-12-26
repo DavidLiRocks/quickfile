@@ -143,16 +143,23 @@ pub fn startup_choice(title: &str, description: &str, labels: &[String]) -> usiz
 
 pub struct NativeMenuLabels {
     pub items: Vec<(tauri::menu::MenuItem<tauri::Wry>, &'static str)>,
+    #[cfg(target_os = "macos")]
+    pub predefined_items: [(tauri::menu::PredefinedMenuItem<tauri::Wry>, &'static str); 3],
     pub submenus: Vec<(tauri::menu::Submenu<tauri::Wry>, &'static str)>,
+    pub app_name: String,
 }
 impl NativeMenuLabels {
     pub fn update(&self, locale: &str) {
+        let label = |key| crate::settings::messages::native_menu_message(locale, key, &self.app_name);
         for (item, key) in &self.items {
-            debug_assert!(crate::settings::messages::NATIVE_KEYS.contains(key));
-            let _ = item.set_text(crate::settings::messages::message(locale, key, &[]));
+            let _ = item.set_text(label(key));
+        }
+        #[cfg(target_os = "macos")]
+        for (item, key) in &self.predefined_items {
+            let _ = item.set_text(label(key));
         }
         for (item, key) in &self.submenus {
-            let _ = item.set_text(crate::settings::messages::message(locale, key, &[]));
+            let _ = item.set_text(label(key));
         }
     }
 }

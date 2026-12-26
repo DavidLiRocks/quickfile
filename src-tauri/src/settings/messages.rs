@@ -2,11 +2,12 @@
 use serde_json::Value;
 use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 pub const LOCALES: [&str; 14] = ["en","zh-Hans","zh-Hant","ja","ko","de","fr","es","pt-BR","it","ru","ar","hi","id"];
-pub const NATIVE_KEYS: [&str; 41] = ["update.check","share.feishuDragHint","share.teamsDragHint","common.close",
+pub const NATIVE_KEYS: [&str; 44] = ["update.check","share.feishuDragHint","share.teamsDragHint","common.close",
     "menu.view","menu.showSidebar","menu.showOutline",
     "toolbar.fullscreen","toolbar.exitFullscreen",
     "menu.find","menu.findReplace",
-    "menu.settings","menu.file","menu.edit","menu.window","menu.open","menu.quit","menu.pin","menu.openRecentGenerated",
+    "menu.settings","menu.file","menu.edit","menu.window","menu.open","menu.quit","menu.about","menu.hide",
+    "menu.hideOthers","menu.pin","menu.openRecentGenerated",
     "common.save","common.reload","common.undo","common.redo","common.retry","picker.open","picker.reselect",
     "migration.title","migration.quit","migration.newSession","migration.legacyRunning","migration.permission","migration.diskFull",
     "migration.version","migration.sourceChanged","migration.stageChanged","migration.targetChanged","migration.busy","migration.corrupt",
@@ -83,8 +84,29 @@ pub fn message(locale: &str, key: &str, params: &[(&str, &str)]) -> String {
     if used.len()!=values.len() {eprintln!("QuickFile I18N_PARAMETERS {locale} {key}");return generic();}
     result.push_str(rest); result
 }
+pub fn native_menu_message(locale: &str, key: &str, app_name: &str) -> String {
+    debug_assert!(NATIVE_KEYS.contains(&key));
+    if matches!(key, "menu.about" | "menu.hide" | "menu.quit") {
+        message(locale, key, &[("appName", app_name)])
+    } else {
+        message(locale, key, &[])
+    }
+}
 #[cfg(test)] mod tests {
     use super::*;
+    #[test]
+    fn application_menu_uses_the_supplied_product_name() {
+        let name = "ExampleReader";
+        for (key, verb) in [("menu.about", "About"), ("menu.hide", "Hide"), ("menu.quit", "Quit")] {
+            for locale in LOCALES {
+                let label = native_menu_message(locale, key, name);
+                assert_eq!(label.matches(name).count(), 1, "{locale} {key}: {label}");
+                if locale == "en" {
+                    assert_eq!(label, format!("{verb} \u{2068}{name}\u{2069}"));
+                }
+            }
+        }
+    }
     #[test] fn native_subset_comes_from_every_shared_catalog() {
         for locale in LOCALES { for key in NATIVE_KEYS { assert!(catalogs()[LOCALES.iter().position(|v|*v==locale).unwrap()][key].is_string(),"{locale} {key}"); } }
         assert_eq!(message("de","menu.settings",&[]),"Einstellungen…");
