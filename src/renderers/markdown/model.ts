@@ -22,6 +22,8 @@ export interface ParsedMarkdown {
   text: string;
   lineStarts: number[];
   chunks: string[];
+  /** Chunk indices sharing exactly the same simple inline formatting. */
+  paragraphWindows?: number[][];
   blocks: MarkdownBlock[];
   headings: MarkdownHeading[];
   outline: OutlineItem[];

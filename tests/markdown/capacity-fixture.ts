@@ -1,8 +1,9 @@
+import { denseMarkdown } from './dense';
 import { createMarkdownAdapter, type MarkdownAdapter } from '../../src/renderers/markdown';
 import { defaultViewState } from '../../src/domain/document';
 import { ReaderFailure } from '../../src/domain/errors';
 
-type Sample = 'lines' | 'bytes' | 'bounded' | 'code' | 'plain';
+type Sample = 'dense' | 'lines' | 'bytes' | 'bounded' | 'code' | 'plain';
 const root = document.querySelector<HTMLElement>('#reader')!;
 const status = document.querySelector<HTMLOutputElement>('#status')!;
 let current: MarkdownAdapter | undefined, generation = 0, complete: Promise<void> = Promise.resolve();
@@ -11,6 +12,7 @@ let phase = 'idle', preparedMs = 0, mountedMs = 0, error: string | null = null, 
 const interruptions: string[] = [];
 const timer = setInterval(() => { const now = performance.now(); maxGap = Math.max(maxGap, now - tickTime); tickTime = now; ticks++; }, 20);
 function source(sample: Sample): string {
+  if (sample === 'dense') return denseMarkdown();
   if (sample === 'lines') return Array.from({ length: 50_000 }, (_, i) => i === 0 ? '# Line limit' : i === 49_999 ? 'End line limit' : '').join('\n');
   if (sample === 'bytes') return '# Byte limit\n' + 'x'.repeat(5 * 1024 * 1024 - '# Byte limit\n'.length);
   if (sample === 'code') return '# Code limit\n\n```text\n' + 'x'.repeat(131_072) + '\n```';

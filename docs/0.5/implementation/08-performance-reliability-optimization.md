@@ -45,3 +45,5 @@ npx playwright test -c tests/product-editing/playwright.config.ts reader-recover
 ```
 
 The [PDF reader tests](../../../tests/pdf/reader.spec.ts) delay real worker messages. The [workspace tests](../../../tests/product-editing/reader-recovery.spec.ts) exercise fallback, copy, search, retry and switching. The [typography tests](../../../tests/product-editing/markdown-typography.spec.ts) compare line rectangles against the default spacing policy. The [cache tests](../../../tests/m03-5/parse-result-cache.test.ts) verify that a rejected large revision does not retain the previous value.
+
+The [B2 dense Markdown preview](dense-markdown-preview.md) documents the bounded implementation for repeated paragraphs, its remaining limits and the tests for full-document navigation and source fallback.

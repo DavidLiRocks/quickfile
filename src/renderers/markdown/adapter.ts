@@ -10,6 +10,7 @@ import { BlockMap } from './block-map';
 import { LayoutAnchor } from './layout-anchor';
 import { MarkdownLayoutFailure } from './layout-budget';
 import { abortError, clamp, type MeasuredBlock, type ParsedMarkdown } from './model';
+import { ParagraphWindows } from './paragraph-window';
 import { ScrollCoordinator } from './scroll';
 import { isImageResourceCandidate, type MarkdownAdapterOptions, type MarkdownDiagramHandle } from './services';
 import { createMarkdownWorkerParser } from './worker-client';
@@ -35,9 +36,9 @@ const selectionName = 'qf-markdown-selection';
 // Check the flattened text so boundaries across inline markup count too.
 const safeAutospaceText = /^[\u0020-\u007e\u4e00-\u9fff\u3001\u3002]*$/u;
 const autospaceBoundary = /[!-~][^\u0020-\u007e]|[^\u0020-\u007e][!-~]/u;
-function canDisableAutomaticSpacing(paragraph: Element): boolean {
+function canDisableAutomaticSpacing(paragraph: Element, repeated = false): boolean {
   const text = paragraph.textContent;
-  return text !== null && text.length >= 256 && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
+  return text !== null && (repeated || text.length >= 256) && safeAutospaceText.test(text) && !autospaceBoundary.test(text)
     && !paragraph.querySelector(':not(strong, em, a, del, s, mark, code)');
 }
 
@@ -95,6 +96,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private readonly links = new Map<string, string>();
   private readonly diagramHandles = new Map<string, MarkdownDiagramHandle>();
   private mountedNodes = 0;
+  private paragraphs?: ParagraphWindows;
   private readonly decodedNodes = new Map<string, number>();
   private splitDragging = false;
   private effectiveSplitRatio = 0.5;
@@ -202,9 +204,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     }
     // Every chunk is already URL-free; DOMPurify is a separate allowlist boundary.
     const math = new Map((this.parsed.math ?? []).map(expression => [expression.id, expression]));
-    let batch = 0;
-    for (const html of this.parsed.chunks) {
-      this.check();
+    const prepareChunk = (html: string): DocumentFragment => {
       let fragment: DocumentFragment;
       try {
         fragment = sanitizeChunk(html);
@@ -225,13 +225,30 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
           }));
         }
       } finally { DOMPurify.removed.length = 0; }
+      return fragment;
+    };
+    if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
+    const staged = container.inert && (this.previewOnly || !!this.paragraphs);
+    let initialWindows = staged && this.previewOnly ? this.paragraphs : undefined;
+    let batch = 0, index = 0, frameStart = staged ? performance.now() : 0;
+    for (const html of this.parsed.chunks) {
+      const group = this.paragraphs?.at(index++);
+      this.check();
+      // Only byte-identical simple paragraphs can clone a previously
+      // sanitized body. All first occurrences and ordinary chunks use the
+      // complete table and math preparation path.
+      const clone = group?.clone(html);
+      const fragment = clone ?? prepareChunk(html);
       const walker = doc.createTreeWalker(fragment, 0xFFFFFFFF); let count = 0;
       while (walker.nextNode()) { count++; if (this.mountedNodes + count > LIMITS.renderedNodes) throw new ReaderFailure(readerError('TOO_MANY_NODES', this.operationId())); }
       this.mountedNodes += count;
       const paragraph = fragment.firstElementChild;
-      if (paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph)) {
+      // The template's spacing decision applies to every identical copy.
+      // Even short text is worth checking once for a whole paragraph window.
+      if (!clone && paragraph?.localName === 'p' && fragment.childElementCount === 1 && canDisableAutomaticSpacing(paragraph, !!group)) {
         paragraph.setAttribute('data-qf-spaced', '');
       }
+      group?.register(paragraph as HTMLElement);
       if (batch + count < 600) {
         content.appendChild(fragment); batch += count;
         continue;
@@ -247,7 +264,21 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         if (children.length) node.textContent = '';
         current.parent.appendChild(node); batch++;
         if (children.length) stack.push({ parent: node, children, index: 0 });
-        if (batch >= 600) { batch = 0; await this.nextFrame(); this.check(); }
+        if (batch >= 600) {
+          batch = 0;
+          // Hidden, inert previews do not paint until commit. Yield a task for
+          // each short batch, and wait for a frame after 8 ms or a large block.
+          const shortBatch = staged && count < 600 && performance.now() - frameStart < 8;
+          await this.nextFrame(shortBatch);
+          this.check();
+          if (staged && !shortBatch) frameStart = performance.now();
+          // Set shared heights while only the first batch depends on them.
+          // Full measurement below still handles late groups and width changes.
+          if (initialWindows) {
+            initialWindows.measure(content);
+            initialWindows = undefined;
+          }
+        }
       }
     }
     for (const node of content.querySelectorAll<HTMLElement>('[data-qf-node]')) this.nodes.set(node.dataset.qfNode!, node);
@@ -313,6 +344,13 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   getSearchTarget(): PreviewSearchTarget | null {
     if (!this.alive() || !this.interactive || !this.content || !this.preview) return null;
     return this.searchTarget ??= createDomPreviewSearchTarget({ root: this.content,
+      reflow: this.paragraphs && {
+        preservesText: record => this.paragraphs?.rewraps(record) ?? false,
+        beforeHighlight: (first, last) => {
+          this.cancelNavigation();
+          this.paragraphs?.pin(first, last, this.preview!);
+        },
+      },
       stamp: this.previewStamp ?? { documentId: this.context!.documentId, rendererGeneration: this.context!.generation, bufferRevision: 0, requestId: `md-${this.context!.generation}` },
       signal: this.abort.signal, isCurrent: () => this.alive() && this.interactive });
   }
@@ -366,7 +404,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.root = undefined; this.body = undefined; this.source = undefined; this.preview = undefined; this.content = undefined;
     this.sourceViewport = undefined; this.sourceText = undefined; this.gutter = undefined; this.syncInput = undefined; this.divider = undefined;
     this.map = new BlockMap([], this.lineHeight, 0, 0); this.headingPositions = []; this.decodedNodes.clear();
-    this.mountedNodes = 0; this.needMeasure = false; this.needSync = false; this.splitDragging = false;
+    this.paragraphs = undefined; this.mountedNodes = 0; this.needMeasure = false; this.needSync = false; this.splitDragging = false;
     this.layoutSize = ''; this.publishedState = '';
     // Keep the small last ViewState for synchronous capture() after disposal.
     return this.disposal;
@@ -384,7 +422,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private operationId(): string { return `markdown:${this.context?.generation ?? 0}`; }
   private alive(): boolean { return !this.disposed && !this.abort.signal.aborted && !!this.context && !this.context.signal.aborted && this.context.documentId === this.input?.documentId; }
   private check(): void { if (!this.alive()) throw abortError(); }
-  private async nextFrame(): Promise<void> {
+  private async nextFrame(taskOnly = false): Promise<void> {
     if (this.abort.signal.aborted) throw abortError();
     await new Promise<void>((resolve, reject) => {
       const signal = this.abort.signal;
@@ -399,7 +437,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       };
       const abort = () => finish(true);
       signal.addEventListener('abort', abort, { once: true });
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (taskOnly || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {
         // Hidden WK views also throttle nested timers. MessageChannel yields a
         // task without depending on painting or the background timer budget.
         channel = new MessageChannel(); channel.port1.onmessage = () => finish(); channel.port2.postMessage(null);
@@ -599,6 +637,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private measure(): void {
     if (!this.parsed || !this.content || this.measuring) return; this.measuring = true;
     try {
+      this.paragraphs?.measure(this.content);
       const contentTop = this.content.getBoundingClientRect().top;
       const edges = new Map<string, { top: number; bottom: number }>();
       for (const [id, node] of this.nodes) { const rect = node.getBoundingClientRect(); edges.set(id, { top: rect.top - contentTop, bottom: rect.bottom - contentTop }); }
@@ -609,9 +648,18 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         const top = Math.max(bottom, start); const height = Math.max(0, end - top); bottom = top + height;
         blocks.push({ ...b, previewTop: top, previewHeight: height, measurementRevision: (this.map.blocks[0]?.measurementRevision ?? 0) + 1 });
       }
-      const sourceHeight = this.sourceViewport && this.sourceVisible() ? this.sourceGeometry().scrollHeight : this.parsed.lineStarts.length * this.lineHeight;
-      this.map = new BlockMap(blocks, this.lineHeight, sourceHeight, this.content.scrollHeight, line => this.lineY(line));
-      this.headingPositions = this.parsed.headings.map(h => ({ id: h.id, source: this.lineY(h.sourceLine), preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(this.lineY(h.sourceLine)) }));
+      // Visibility is constant during this synchronous pass. Read it again on
+      // each reflow, but keep CodeMirror's per-line heights when it is visible.
+      const viewport = this.sourceViewport;
+      const geometry = viewport?.geometry();
+      const visible = geometry && geometry.clientHeight > 0;
+      const sourceHeight = visible ? geometry.scrollHeight : this.parsed.lineStarts.length * this.lineHeight;
+      const lineToY = viewport && visible ? (line: number) => viewport.lineToY(line) : (line: number) => line * this.lineHeight;
+      this.map = new BlockMap(blocks, this.lineHeight, sourceHeight, this.content.scrollHeight, lineToY);
+      this.headingPositions = this.parsed.headings.map(h => {
+        const source = lineToY(h.sourceLine);
+        return { id: h.id, source, preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(source) };
+      });
       this.layoutSize = this.sizeSignature(); this.needMeasure = false;
     } finally { this.measuring = false; }
   }
@@ -677,6 +725,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private updateState(publish: boolean): void {
     if (!this.preview || !this.alive()) return;
     this.reconcileLayout();
+    this.paragraphs?.update(this.preview);
     const next = this.readState(); this.state = next;
     this.rememberPosition();
     const pane = this.readingPane(); const y = (pane === 'source' ? this.sourceGeometry().scrollTop : this.preview!.scrollTop) + 1;

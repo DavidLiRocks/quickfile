@@ -6,6 +6,7 @@ import { escapeHTML, passiveHTML } from './safe-html';
 import { isImageResourceCandidate } from './services';
 import { assertInlineLayout, assertPassiveHTMLLayout } from './layout-budget';
 import type { BlockKind, MarkdownBlock, MarkdownHeading, ParsedMarkdown } from './model';
+import { ParagraphBudget } from './paragraph-budget';
 import { markdownMath, type MathExpression } from './math';
 
 function fingerprint(text: string): string {
@@ -187,7 +188,7 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
   md.renderer.rules.code_block = (ts, index, options, env, renderer) => code(ts, index, options, env, renderer).replace('<pre', `<pre data-qf-node="${nodeIds.get(ts[index]!)}"`);
   const makeBlock = (blockId: string, type: BlockKind, start: number, end: number, startNode: string, endNode: string, startEdge: 'top' | 'bottom' = 'top', endEdge: 'top' | 'bottom' = 'bottom'): MarkdownBlock =>
     ({ id: blockId, kind: type, source: { startLine: start, endLineExclusive: end }, start: { nodeId: startNode, edge: startEdge }, end: { nodeId: endNode, edge: endEdge } });
-  let nodeEstimate = 0;
+  const budget = new ParagraphBudget();
   for (let i = 0; i < tokens.length;) {
     const t = tokens[i]!;
     let end = i + 1;
@@ -211,16 +212,11 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
       if (t.type === 'html_block') html = `<div data-qf-node="${nodeId}">${html}</div>`;
       if (t.type === 'hr') html = html.replace('<hr', `<hr data-qf-node="${nodeId}"`);
       if (t.type === 'qf_math_block') html = html.replace('<div', `<div data-qf-node="${nodeId}"`);
-      nodeEstimate += (html.match(/<[^>]*>|[^<]+/g) ?? []).filter(part => !part.startsWith('</')).length;
-      if (nodeEstimate > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
-      result.chunks.push(html);
+      budget.add(result.chunks, html);
     }
     i = end;
   }
-  for (const expression of math) {
-    nodeEstimate += (expression.html.match(/<[^>]*>|[^<]+/g) ?? []).filter(part => !part.startsWith('</')).length;
-    if (nodeEstimate > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
-  }
+  budget.finish(result);
   result.outline = buildOutline(result.headings);
   // A styled opening H1 alone is not proof: it may be the first of several
   // peers, or the only navigation target. Keep the full tree for Quick Look.
