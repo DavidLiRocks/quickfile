@@ -12,7 +12,7 @@ If the ordinary estimate exceeds the budget, the worker removes block separators
 
 The worker charges the compact DOM for the whole document, including all pools and math. Mount checks the sanitized result again, including table wrappers. Decoded resources and diagrams draw from the remaining budget. No section receives a fresh allowance. A single oversized block, an unshareable document or a compact representation over budget still fails explicitly. The workspace commits only after the full mount and restoration.
 
-During hidden, inert staging, a compact preview still yields and checks cancellation every 600 inserted nodes. Short batches can resume through a message task. Once 8 ms have elapsed, or while inserting a block of at least 600 nodes, the adapter uses the regular frame scheduler. Ordinary documents and visible surfaces keep their existing scheduling.
+During hidden, inert staging, ordinary text previews and compact previews yield and check cancellation every 600 inserted nodes. Short batches can resume through a message task. Once 8 ms have elapsed, or while inserting a block of at least 600 nodes, the adapter uses the regular frame scheduler. Visible surfaces keep their existing scheduling.
 
 At the first yield, a staged preview without a source pane measures groups that already have a complete reference and a second occurrence. Setting shared heights at this point avoids changing the height of thousands of paragraphs after insertion. The final layout pass measures all groups again before commit, including late arrivals and references whose size changed. Each pass reads all reference heights before writing any CSS variables.
 

@@ -219,9 +219,9 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
       return fragment;
     };
     if (this.parsed.paragraphWindows) this.paragraphs = new ParagraphWindows(this.parsed.paragraphWindows);
-    const stagedWindows = !!this.paragraphs && container.inert;
-    let initialWindows = stagedWindows && this.previewOnly ? this.paragraphs : undefined;
-    let batch = 0, index = 0, frameStart = stagedWindows ? performance.now() : 0;
+    const staged = container.inert && (this.previewOnly || !!this.paragraphs);
+    let initialWindows = staged && this.previewOnly ? this.paragraphs : undefined;
+    let batch = 0, index = 0, frameStart = staged ? performance.now() : 0;
     for (const html of this.parsed.chunks) {
       const group = this.paragraphs?.at(index++);
       this.check();
@@ -257,12 +257,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         if (children.length) stack.push({ parent: node, children, index: 0 });
         if (batch >= 600) {
           batch = 0;
-          // Hidden, inert windows do not paint until commit. Yield a task for
+          // Hidden, inert previews do not paint until commit. Yield a task for
           // each short batch, and wait for a frame after 8 ms or a large block.
-          const shortBatch = stagedWindows && count < 600 && performance.now() - frameStart < 8;
+          const shortBatch = staged && count < 600 && performance.now() - frameStart < 8;
           await this.nextFrame(shortBatch);
           this.check();
-          if (stagedWindows && !shortBatch) frameStart = performance.now();
+          if (staged && !shortBatch) frameStart = performance.now();
           // Set shared heights while only the first batch depends on them.
           // Full measurement below still handles late groups and width changes.
           if (initialWindows) {

@@ -411,6 +411,15 @@ for (const sync of [true, false]) test(`real Host EOF outline target survives so
   await page.evaluate(() => window.markdownNavigationHostFixture.dispose());
 });
 
+test('ordinary Markdown staging yields every 600 nodes and respects frame and cancellation boundaries', async ({ page }) => {
+  const audit = (inert: boolean, cancel = false) => page.evaluate(([hidden, stop]) => window.markdownFixture.batchAudit(hidden, stop), [inert, cancel] as const);
+  // Only the first and third small batches have frame budget. The last block
+  // consumes a full batch even though the clock has not advanced again.
+  expect(await audit(true)).toEqual({ yields: [[300, true], [600, false], [900, true], [1200, false]], published: true, aborted: false, unsafe: false });
+  expect(await audit(false)).toEqual({ yields: [[300, false], [600, false], [900, false], [1200, false]], published: true, aborted: false, unsafe: false });
+  expect(await audit(true, true)).toEqual({ yields: [[300, true]], published: false, aborted: true, remaining: 0 });
+});
+
 test('dense windows retain global references, block boundaries and search ranges after reflow', async ({ page }) => {
   await page.goto('/tests/markdown/fixture.html?dense');
   await page.waitForFunction(() => window.markdownFixture?.ready);

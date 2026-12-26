@@ -118,6 +118,51 @@ window.markdownFixture = {
       decoded: (owned.decodedNodes as Map<string, number>).size,
     };
   },
+  async batchAudit(inert: boolean, cancel: boolean) {
+    // Each paragraph contributes two nodes. End with a single 600-node block.
+    const chunks = Array.from({ length: 900 }, (_, i) => `<p onclick="void(0)">${i}</p>`);
+    chunks.push('<ul>' + '<li>x</li>'.repeat(299) + '<li></li></ul>');
+    const sample = createMarkdownAdapter({ createParser: () => ({
+      async parse() { return { text: 'audit', lineStarts: [0], chunks, blocks: [], headings: [], outline: [], resources: [], diagrams: [] }; },
+      dispose() {},
+    }) });
+    const container = document.createElement('div'), controller = new AbortController();
+    container.inert = inert;
+    if (inert) container.style.visibility = 'hidden';
+    reader.append(container);
+    const documentId = 'batch-audit', bufferRevision = 1;
+    const yields: [number, boolean][] = [];
+    const scheduler = sample as unknown as { nextFrame(taskOnly: boolean): Promise<void> };
+    const wait = scheduler.nextFrame.bind(sample);
+    let now = 0, published = false;
+    const clock = Object.getOwnPropertyDescriptor(performance, 'now');
+    try {
+      await sample.prepareText({
+        snapshot: { documentId, bufferRevision, kind: 'markdown', text: 'audit', language: null },
+        stamp: { documentId, bufferRevision, rendererGeneration: 1, requestId: 'audit' }, resourceScopeToken: 'fixture',
+      }, { documentId, generation: 1, signal: controller.signal, resources: scope, publish: () => { published = true; } });
+      // Keep the frame budget deterministic even on a slow test machine.
+      Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+      scheduler.nextFrame = taskOnly => {
+        yields.push([container.querySelectorAll('p,li').length, taskOnly]);
+        const pending = wait(taskOnly);
+        if (cancel) controller.abort();
+        if (yields.length === 1) now += 8;
+        return pending;
+      };
+      try { await sample.mount(container); }
+      catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+        return { yields, published, aborted: true, remaining: container.childElementCount };
+      }
+      return { yields, published, aborted: false, unsafe: !!container.querySelector('[onclick]') };
+    } finally {
+      if (clock) Object.defineProperty(performance, 'now', clock);
+      else Reflect.deleteProperty(performance, 'now');
+      await sample.dispose();
+      container.remove();
+    }
+  },
   async sanitizerAudit(throwing: boolean) {
     const sample = createMarkdownAdapter({ createParser: () => ({
       async parse() { return { text: 'audit', lineStarts: [0], chunks: ['<p onclick="void(0)">audit</p>'], blocks: [], headings: [], outline: [], resources: [], diagrams: [] }; },
@@ -166,6 +211,7 @@ declare global {
       navigate(index: number): Promise<void>; sync(enabled: boolean): void;
       releaseImages(): void; dispose(): Promise<void>; abort(): void;
       disposalAudit(): { retained: string[]; blocks: number; headings: number; decoded: number };
+      batchAudit(inert: boolean, cancel: boolean): Promise<{ yields: [number, boolean][]; published: boolean; aborted: boolean; remaining?: number; unsafe?: boolean }>;
       sanitizerAudit(throwing: boolean): Promise<{ failed: boolean; activeAttribute: boolean; removed: number }>;
       reentrantDisposalAudit(phase: 'heading' | 'diagnostic' | 'outline'): Promise<{ failure: string | undefined; published: string[]; roots: number; outline: number; capture: string }>;
       stats(): { reads: number; leases: number; releases: number; imageRequests: number; imageReferences: string[]; views: number };
