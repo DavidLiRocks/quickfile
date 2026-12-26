@@ -184,7 +184,7 @@ export class AppController {
     this.editing = this.host.editing;
     if (this.editing) {
       const editing = this.editing;
-      this.shell.mountWorkspaceActions(editing.workspace.fileActions, editing.workspace.fullscreenSlot, editing.workspace.outlineSlot);
+      this.shell.mountWorkspaceActions(editing.workspace);
       this.shell.setReaderFeedback({ notice: message => editing.workspace.showFeedback(message),
         diagnostic: error => editing.diagnose(error, this.store.getSnapshot().activeDocumentId, error.scope === 'resource' ? 'resource' : 'system'),
         closeLayer: () => editing.workspace.closeTopLayer() });

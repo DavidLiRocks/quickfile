@@ -1,6 +1,7 @@
 import type { OutlineTarget } from '../domain/outline';
 import type { OutlineController, OutlineNode } from './outline-controller';
-import type { OutlineLabels } from './outline-tree-view';
+import { OutlineTreeView, type OutlineLabels } from './outline-tree-view';
+import type { ReadingWorkspace } from './reading-workspace';
 import './floating-outline.css';
 
 const MAX_MARKS = 40;
@@ -13,7 +14,8 @@ export class FloatingOutline {
   private readonly panel = document.createElement('div');
   private readonly list = document.createElement('div');
   private readonly pin?: HTMLButtonElement;
-  private readonly unsubscribe: () => void;
+  private tree?: OutlineTreeView;
+  private readonly unsubscribe?: () => void;
   private hoverTimer?: number;
   private nodes?: ReadonlyMap<string, OutlineNode>;
   private current = -1;
@@ -22,6 +24,7 @@ export class FloatingOutline {
   constructor(private readonly controller: OutlineController, private readonly options: {
     labels: OutlineLabels; navigate(target: OutlineTarget): void;
     toolbarButton?: HTMLButtonElement;
+    choices?: Pick<ReadingWorkspace, 'openChoices' | 'closeChoices'>;
     configurePin?(button: HTMLButtonElement, pinned: boolean, name: string): void;
   }) {
     this.node.className = 'floating-outline';
@@ -34,10 +37,14 @@ export class FloatingOutline {
     this.panel.hidden = true;
     this.list.className = 'floating-outline-list';
     this.panel.append(this.list);
-    if (options.configurePin) {
+    if (options.configurePin && !options.toolbarButton) {
       this.pin = document.createElement('button');
       this.pin.type = 'button';
       this.pin.className = 'floating-outline-pin';
+      // Keep a focused heading or level picker in place until the click completes.
+      this.pin.onmousedown = event => {
+        if (event.button === 0 && this.panel.contains(document.activeElement)) event.preventDefault();
+      };
       this.panel.append(this.pin);
     }
     if (options.toolbarButton) {
@@ -48,17 +55,21 @@ export class FloatingOutline {
     }
     this.node.append(this.panel);
     this.setLabels(options.labels);
+    if (options.toolbarButton) return;
     this.node.onkeydown = event => this.key(event);
-    this.list.addEventListener('focusin', event => {
-      // Keep the pin one Tab away even in a document with hundreds of headings.
-      const previous = this.list.querySelector<HTMLButtonElement>('[tabindex="0"]');
-      if (previous) previous.tabIndex = -1;
-      (event.target as HTMLButtonElement).tabIndex = 0;
-    });
     this.node.addEventListener('focusout', event => {
       // WebKit blurs buttons with a null relatedTarget before delivering a tap.
       // Outside pointer presses are handled by the shell.
-      if (event.relatedTarget instanceof Node && !this.node.contains(event.relatedTarget)) this.close();
+      if (event.relatedTarget instanceof Node && !this.contains(event.relatedTarget)) this.close();
+    });
+    this.unsubscribe = controller.subscribe(() => this.update());
+    this.update();
+    if (controller.usesLevels) return;
+    // PDF and Quick Look keep their flat list and roving tab stop.
+    this.list.addEventListener('focusin', event => {
+      const previous = this.list.querySelector<HTMLButtonElement>('[tabindex="0"]');
+      if (previous) previous.tabIndex = -1;
+      (event.target as HTMLButtonElement).tabIndex = 0;
     });
     this.list.onclick = event => {
       const row = (event.target as Element).closest('button');
@@ -69,24 +80,35 @@ export class FloatingOutline {
       this.controller.setCurrent(id);
       this.options.navigate(target);
     };
-    this.unsubscribe = controller.subscribe(() => this.update());
-    this.update();
   }
 
   get toolbarButton(): HTMLButtonElement | undefined { return this.options.toolbarButton; }
 
+  contains(target: Node): boolean {
+    return this.node.contains(target) || !!this.tree?.levelMenu?.contains(target);
+  }
+
   private bindRail(): void {
     this.trigger.className = 'floating-outline-rail';
     this.node.append(this.trigger);
+    // After the pin handles the click, the rail can land directly under the
+    // pointer. Require a fresh hover in that case, but still allow a click.
+    let waitForExit = false;
+    this.node.onclick = event => {
+      if (event.target === this.pin && event.detail && !this.pinned) {
+        waitForExit = this.trigger.contains(document.elementFromPoint(event.clientX, event.clientY));
+      }
+    };
     // Wait for an actual move: hiding the panel under a stationary pointer
     // (e.g. Escape) can itself cause a pointerenter on the rail.
     this.trigger.onpointermove = event => {
-      if (event.pointerType === 'mouse' && !event.buttons && this.hoverTimer === undefined) {
+      if (!waitForExit && event.pointerType === 'mouse' && !event.buttons && this.hoverTimer === undefined) {
         this.hoverTimer = window.setTimeout(() => this.open(false), 100);
       }
     };
     this.node.onpointerleave = event => {
-      if (event.pointerType === 'mouse' && !this.panel.contains(document.activeElement)) this.close();
+      waitForExit = false;
+      if (event.pointerType === 'mouse' && !this.tree?.levelMenu && !this.panel.contains(document.activeElement)) this.close();
     };
     this.trigger.onclick = event => this.open(event.detail === 0);
   }
@@ -97,7 +119,8 @@ export class FloatingOutline {
     if (this.toolbarButton) this.toolbarButton.title = triggerLabel;
     this.trigger.setAttribute('aria-label', triggerLabel);
     this.updatePin();
-    if (!this.panel.hidden) this.renderList();
+    if (this.tree) this.tree.setLabels(labels);
+    else if (!this.panel.hidden) this.renderList();
   }
 
   setPinned(pinned: boolean): void {
@@ -133,19 +156,19 @@ export class FloatingOutline {
     const nodes = this.controller.orderedNodes;
     if (nodes !== this.nodes) {
       this.nodes = nodes;
-      if (!this.toolbarButton) this.renderRail(nodes);
+      this.renderRail(nodes);
       this.current = -1;
-      if (!this.panel.hidden) this.renderList();
+      if (!this.panel.hidden && !this.tree) this.renderList();
     }
     const index = this.controller.currentId ? nodes.get(this.controller.currentId)?.index ?? -1 : -1;
     if (this.current === index) return;
-    this.list.children[this.current]?.removeAttribute('aria-current');
-    this.list.children[index]?.setAttribute('aria-current', 'location');
-    if (!this.toolbarButton) {
-      this.trigger.querySelector('.current')?.classList.remove('current');
-      if (index >= 0) this.trigger.children[Math.floor(index * this.trigger.childElementCount / nodes.size)].classList.add('current');
-    }
+    this.trigger.querySelector('.current')?.classList.remove('current');
+    if (index >= 0) this.trigger.children[Math.floor(index * this.trigger.childElementCount / nodes.size)].classList.add('current');
     this.current = index;
+    // The rail tracks all headings; the tree highlights only visible rows.
+    if (this.tree || this.panel.hidden) return;
+    this.list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    this.list.children[index]?.setAttribute('aria-current', 'location');
     if (this.pinned && !this.list.matches(':hover, :focus-within')) {
       const row = this.list.children[index] as HTMLElement | undefined;
       if (row && (row.offsetTop < this.list.scrollTop || row.offsetTop + row.offsetHeight > this.list.scrollTop + this.list.clientHeight)) {
@@ -161,6 +184,7 @@ export class FloatingOutline {
       let row = this.list.children[index] as HTMLButtonElement | undefined;
       if (row?.dataset.outlineId !== id) {
         row = document.createElement('button');
+        row.className = 'outline-item';
         row.type = 'button';
         row.dataset.outlineId = id;
         this.list.insertBefore(row, this.list.children[index] ?? null);
@@ -186,11 +210,19 @@ export class FloatingOutline {
     this.hoverTimer = undefined;
     if (this.node.hidden || !this.node.isConnected) return;
     if (this.panel.hidden) {
-      this.renderList();
       this.panel.hidden = false;
       this.trigger.setAttribute('aria-expanded', 'true');
-      const current = this.list.children[this.current] as HTMLElement | undefined;
-      this.list.scrollTop = current ? current.offsetTop - (this.list.clientHeight - current.offsetHeight) / 2 : 0;
+      if (this.controller.usesLevels) {
+        this.controller.prepareOverview();
+        this.tree = new OutlineTreeView(this.list, this.controller, {
+          ...this.options,
+          navigate: target => { this.close(); this.options.navigate(target); },
+        });
+      } else {
+        this.renderList();
+        const current = this.list.children[this.current] as HTMLElement | undefined;
+        this.list.scrollTop = current ? current.offsetTop - (this.list.clientHeight - current.offsetHeight) / 2 : 0;
+      }
     }
     if (focus) (this.list.querySelector<HTMLButtonElement>('[tabindex="0"]') ?? this.pin)?.focus();
   }
@@ -203,7 +235,7 @@ export class FloatingOutline {
       if (!this.toolbarButton || this.pinned) this.open(true);
       return;
     }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || this.panel.hidden) return;
+    if (this.tree || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || this.panel.hidden) return;
     event.preventDefault();
     const rows = [...this.list.querySelectorAll<HTMLButtonElement>('button:enabled')];
     const index = rows.indexOf(event.target as HTMLButtonElement);
@@ -218,13 +250,16 @@ export class FloatingOutline {
     if (restoreFocus || this.panel.contains(document.activeElement)) this.trigger.focus({ preventScroll: true });
     this.panel.hidden = true;
     this.trigger.setAttribute('aria-expanded', 'false');
+    this.tree?.dispose();
+    this.tree = undefined;
     this.list.replaceChildren();
     return true;
   }
 
   dispose(): void {
     clearTimeout(this.hoverTimer);
-    this.unsubscribe();
+    this.tree?.dispose();
+    this.unsubscribe?.();
     this.toolbarButton?.remove();
     this.node.remove();
   }

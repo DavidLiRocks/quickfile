@@ -269,14 +269,14 @@ test('outline keeps the same row spacing, weight and indentation when pinned', a
   await active(page, 'md');
   await settlePanels(page);
   await page.locator('.floating-outline-rail').hover();
-  const rows = page.locator('.floating-outline-list button');
-  await expect(rows).toHaveText(['Intro', '章节', 'Details', 'Notes']);
+  const rows = page.locator('.floating-outline-list .outline-item');
+  await expect(rows).toHaveText(['章节', 'Details', 'Notes']);
   const styles = () => rows.evaluateAll(nodes => nodes.map(node => {
     const { height, fontSize, fontWeight, paddingInlineStart } = getComputedStyle(node);
     return { height, fontSize, fontWeight, paddingInlineStart };
   }));
   const floating = await styles();
-  expect(floating.map(row => row.paddingInlineStart)).toEqual(['28px', '40px', '52px', '40px']);
+  expect(floating.map(row => row.paddingInlineStart)).toEqual(['28px', '41px', '28px']);
   await page.locator('.floating-outline-pin').click();
   expect(await styles()).toEqual(floating);
 });

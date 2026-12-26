@@ -1,5 +1,4 @@
 import { parse, serializeOuter, defaultTreeAdapter as tree, html as htmlNames, type DefaultTreeAdapterTypes as P } from 'parse5';
-import type { OutlineItem } from '../../domain/outline';
 import { LIMITS } from '../../domain/limits';
 import { htmlFailure, linkReference, relativeReference, type HtmlDocument, type HtmlLink, type HtmlLocalScript, type ResourceLoader, type HtmlParseOptions } from './model';
 import { HtmlResources, sanitizeSvgChildren } from './resources';
@@ -9,6 +8,7 @@ import { htmlEventMarker, isHtmlEventAttribute } from './event-attributes';
 import { sanitizeMathML } from './mathml';
 
 type MutableOutline = { id: string; label: string; level: number; target: { kind: 'html'; anchorId: string }; children: MutableOutline[] };
+const LABEL_LIMIT = 512;
 const allowedTags = new Set(('html head body title style a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark nav ol optgroup option output p pre progress q rp rt ruby s samp section select small span strong sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr button fieldset form').split(' '));
 const dropTags = new Set(['script', 'noscript', 'iframe', 'frame', 'frameset', 'object', 'embed', 'template', 'base', 'meta', 'audio', 'video', 'source', 'track', 'canvas', 'annotation', 'annotation-xml']);
 const safeAttrs = new Set(('id class title lang dir hidden role aria-label aria-labelledby aria-describedby aria-hidden width height alt colspan rowspan scope headers start reversed value type min max step for checked selected multiple size rows cols wrap open datetime cite align valign border cellpadding cellspacing color bgcolor face name').split(' '));
@@ -25,7 +25,7 @@ function text(element: P.Element): string {
   const output: string[] = []; const pending: P.ChildNode[] = [...element.childNodes].reverse();
   while (pending.length) { const node = pending.pop()!; if (node.nodeName === '#text') output.push((node as P.TextNode).value);
     else if ('childNodes' in node && !dropTags.has(node.nodeName)) pending.push(...node.childNodes.slice().reverse()); }
-  return output.join('').replace(/\s+/g, ' ').trim().slice(0, 512);
+  return output.join('').replace(/\s+/g, ' ').trim().slice(0, LABEL_LIMIT);
 }
 function hash(value: string): string { let n = 2166136261; for (let i = 0; i < value.length; i++) n = Math.imul(n ^ value.charCodeAt(i), 16777619); return (n >>> 0).toString(36); }
 function remove(parent: P.ParentNode, node: P.ChildNode): void { parent.childNodes.splice(parent.childNodes.indexOf(node), 1); }
@@ -56,6 +56,10 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   const links: HtmlLink[] = [], fragments: Array<{ id: string; fragment: string }> = [];
   let blockIndex = 0, styleIndex = 0;
   const html = document.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'html')!;
+  const head = html.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'head');
+  const titles = head?.childNodes.filter((n): n is P.Element => 'tagName' in n && n.tagName === 'title');
+  const documentTitle = titles?.length === 1 ? text(titles[0]) : '';
+  let titleHeading: P.Element['attrs'][number] | undefined;
   const body = html.childNodes.find((n): n is P.Element => 'tagName' in n && n.tagName === 'body')!;
   const scripts: HtmlLocalScript[] = [], inlineScripts: string[] = [];
   const scan: Array<{ node: P.Node; retained: boolean }> = [{ node: html, retained: true }];
@@ -237,7 +241,12 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
       if (originalId && !originals.has(originalId)) originals.set(originalId, anchorId);
       if (originalName && !originals.has(originalName)) originals.set(originalName, anchorId);
       if (heading && (!allowScripts || label)) {
-        put(node, 'data-qf-heading', ''); const level = Number(tag[1]);
+        const level = Number(tag[1]);
+        const marker = { name: 'data-qf-heading', value: '' };
+        node.attrs.push(marker);
+        // A lone H1 may just be the first chapter. Require independent title
+        // metadata, and never infer a match from two truncated labels.
+        if (!outlines.length && level === 1 && label && label.length < LABEL_LIMIT && label === documentTitle) titleHeading = marker;
         const item: MutableOutline = { id: anchorId, label, level, target: { kind: 'html', anchorId }, children: [] };
         while (outlineStack.length && outlineStack.at(-1)!.level >= level) outlineStack.pop();
         (outlineStack.at(-1)?.children ?? outlines).push(item); outlineStack.push(item);
@@ -257,6 +266,13 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
     // Keep dialog titles out of the reading outline.
     for (let i = node.childNodes.length - 1; i >= 0; i--) work.push({ node: node.childNodes[i], parent: node, body: inBody && tag !== 'dialog' });
   }
+  // A cover slide still needs its heading for slide navigation. Only the
+  // reading outline and its position marker start at the first real section.
+  let outline = outlines;
+  if (titleHeading && outlines.length === 1) {
+    outline = outlines[0].children;
+    titleHeading.value = 'title';
+  }
   const interactive = allowScripts && (scripts.length > 0 || hasEventHandlers);
   for (const { node, disabled } of controls) {
     if (!interactive || disabled) put(node, 'disabled', '');
@@ -269,7 +285,7 @@ export async function parseHtmlBytes(bytes: ArrayBuffer, load: ResourceLoader, s
   assertHtmlLayout(document, signal);
   return { html: serializeOuter(html), ...(scripts.length ? { localScripts: scripts } : {}), ...(inlineScripts.length ? { inlineScripts } : {}),
     ...(resources.hasRemoteResources ? { hasRemoteResources: true as const } : {}),
-    ...(hasEventHandlers ? { hasEventHandlers: true as const } : {}), outline: outlines as readonly OutlineItem[], links, anchors,
+    ...(hasEventHandlers ? { hasEventHandlers: true as const } : {}), outline, links, anchors,
     diagnostics: [...resources.diagnostics], resourceDiagnostics: [...resources.resourceDiagnostics.values()], nodes: resources.nodes, resourceBytes: resources.bytes };
 }
 function rawText(element: P.Element): string { return element.childNodes.filter((n): n is P.TextNode => n.nodeName === '#text').map(n => n.value).join(''); }

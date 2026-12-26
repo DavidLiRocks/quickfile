@@ -77,6 +77,7 @@ test('green-button fullscreen preserves split, sidebar and pinned outline around
 
 test('Focus Mode keeps docked HTML and pinned PDF outlines outside their content area', async ({ page }) => {
   await start(page);
+  await page.evaluate(() => window.productTest.update('html', '<h1>Guide</h1><h2>Chapter</h2><h3>Section</h3>'));
   for (const id of ['html', 'pdf']) {
     await page.evaluate(id => window.productTest.open([id]), id);
     await page.locator('.fullscreen-toggle').click();
@@ -84,6 +85,7 @@ test('Focus Mode keeps docked HTML and pinned PDF outlines outside their content
       const button = page.locator('.app-shell > .html-outline-toggle');
       await button.click();
       await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('.floating-outline-panel .outline-levels')).toBeVisible();
       await expect(page.locator('.floating-outline-pin')).toHaveCount(0);
     } else {
       await page.locator('.floating-outline-rail').hover();
@@ -139,7 +141,7 @@ test('HTML toolbar toggles a compact column without covering the page or closing
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(await frame.boundingBox()).toEqual(box);
   await trigger.press('ArrowDown');
-  await expect(panel.getByRole('button', { name: 'Top' })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'Top', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(panel.getByRole('button', { name: 'Next' })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -224,13 +226,15 @@ test('hover reveals all levels without moving the reader; navigation, dismissal 
   await start(page);
   const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');
   const content = page.locator('.qf-md-preview-content');
-  await expect(rail.locator('span')).toHaveCount(4);
+  await expect(rail.locator('span')).toHaveCount(3);
   await expect(rail.locator('span').first()).toHaveClass(/current/);
   await expect(panel).toBeHidden();
   const before = (await content.boundingBox())!, box = (await rail.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(before.x);
   await rail.hover();
   await expect(panel).toBeVisible();
+  await expect(panel.locator('.outline-item')).toHaveText(['Release', 'Added', 'Changed']);
+  await expect(panel.locator('.outline-fold:visible')).toHaveCount(0);
   const changed = panel.getByRole('button', { name: 'Changed', exact: true });
   await changed.hover();
   expect(await content.boundingBox()).toEqual(before);
@@ -239,7 +243,7 @@ test('hover reveals all levels without moving the reader; navigation, dismissal 
   await rail.hover();
   await changed.click();
   await expect(panel).toBeHidden();
-  await expect(rail.locator('span').nth(3)).toHaveClass(/current/);
+  await expect(rail.locator('span').nth(2)).toHaveClass(/current/);
   await expect.poll(() => page.locator('.qf-md-preview').evaluate(node => node.scrollTop)).toBeGreaterThan(500);
   expect(await page.evaluate(() => window.productTest.counts().navigations.length)).toBe(1);
   await rail.hover();
@@ -262,6 +266,117 @@ test('hover reveals all levels without moving the reader; navigation, dismissal 
   await expect(rail).toBeVisible();
   await expect(panel).toBeHidden();
   expect((await content.boundingBox())!.x).toBe(before.x);
+});
+
+test('the first pin click after a heading or level choice keeps focus until release', async ({ page }) => {
+  await start(page);
+  const sidebar = page.locator('.sidebar-toggle');
+  if (await sidebar.getAttribute('aria-expanded') === 'false') await sidebar.click();
+  const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');
+  const levels = panel.locator('.outline-levels'), pin = panel.locator('.floating-outline-pin');
+  await rail.hover();
+  await levels.click();
+  await page.getByRole('menuitem', { name: '到第 1 级' }).click();
+  await expect(levels).toBeFocused();
+  await pin.hover();
+  await page.mouse.down();
+  await expect(levels).toBeFocused();
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await page.mouse.up();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+
+  const heading = panel.getByRole('button', { name: 'Release', exact: true });
+  await heading.click();
+  await pin.hover();
+  await page.mouse.down();
+  await expect(heading).toBeFocused();
+  await page.mouse.up();
+  await expect(panel).toBeHidden();
+  await expect(rail).toBeFocused();
+});
+
+test('a cancelled pin press after changing levels leaves the outline pinned', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => window.productTest.command('view-outline'));
+  const pin = page.locator('.floating-outline-pin');
+  await page.locator('.outline-levels').click();
+  await page.getByRole('menuitem', { name: '到第 1 级' }).click();
+  await pin.hover();
+  await page.mouse.down();
+  await page.mouse.move(800, 550);
+  await page.mouse.up();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await pin.click();
+  await expect(page.locator('.floating-outline-panel')).toBeHidden();
+  await page.locator('.floating-outline-rail').press('Enter');
+  await pin.press('Enter');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('unpinning over the relocated rail does not reopen the outline on a slight mouse move', async ({ page }) => {
+  await page.setViewportSize({ width: 1568, height: 900 });
+  await page.clock.install();
+  await start(page);
+  await page.evaluate(() => window.productTest.command('view-outline'));
+  const panel = page.locator('.floating-outline-panel'), rail = page.locator('.floating-outline-rail');
+  const pin = panel.locator('.floating-outline-pin');
+  await panel.getByRole('button', { name: 'Changed', exact: true }).click();
+  const box = (await pin.boundingBox())!;
+  await pin.click();
+  await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height / 2);
+  expect(await rail.evaluate(node => node.matches(':hover'))).toBe(true);
+  await page.clock.fastForward(200);
+  await expect(panel).toBeHidden();
+  await page.mouse.move(800, 550);
+  await rail.hover();
+  await expect(panel).toBeVisible();
+});
+
+test('deep Markdown uses the same level picker on hover and when pinned, without folding on scroll', async ({ page }) => {
+  const guide = ['# Manual'];
+  for (let i = 1; i <= 12; i++) {
+    guide.push(`## Chapter ${i}`);
+    for (let j = 1; j <= 6; j++) {
+      guide.push(`### Section ${i}.${j}`);
+      for (let k = 1; k <= 2; k++) {
+        guide.push(`#### Topic ${i}.${j}.${k}`);
+        for (let n = 1; n <= 2; n++) guide.push(`##### Note ${n}`, '###### Example', '###### Details');
+      }
+    }
+  }
+  await start(page, guide.join('\n\n'));
+  const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');
+  const rows = panel.locator('.outline-item'), arrows = panel.locator('.outline-fold:visible');
+  const levels = panel.getByRole('button', { name: '显示层级' }), pin = panel.locator('.floating-outline-pin');
+  const menu = page.getByRole('menu', { name: '显示层级' });
+  await rail.hover();
+  await expect(rows).toHaveCount(84);
+  await expect(rows.first()).toHaveText('Chapter 1');
+  await expect(rows.first()).toHaveAttribute('aria-current', 'location');
+  await expect(arrows).toHaveCount(72);
+  const box = (await pin.boundingBox())!;
+  expect(await levels.boundingBox()).toEqual({ ...box, x: box.x - box.width });
+  await levels.click();
+  await expect(menu.getByRole('menuitem')).toHaveText(['自动', '到第 1 级', '到第 2 级', '到第 3 级', '到第 4 级', '到第 5 级']);
+  await menu.getByRole('menuitem', { name: '到第 1 级' }).click();
+  await expect(rows).toHaveCount(12);
+  await expect(arrows).toHaveCount(12);
+  await pin.click();
+  await expect(rail).toBeHidden();
+  await expect(rows).toHaveCount(12);
+  await levels.click();
+  await menu.getByRole('menuitem', { name: '自动' }).click();
+  await expect(rows).toHaveCount(84);
+  await arrows.first().click();
+  await expect(rows).toHaveCount(86);
+  await expect(arrows.first()).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('heading', { name: 'Topic 9.3.1', exact: true }).evaluate(node => node.scrollIntoView());
+  await expect(panel.locator('.contains-current')).toHaveText('Section 9.3');
+  await expect(arrows.first()).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows).toHaveCount(86);
+  await pin.click();
+  await rail.hover();
+  await expect(rows).toHaveCount(86);
 });
 
 test('pin shows a tilted gray outline or an upright filled accent in both themes', async ({ page }) => {
@@ -314,7 +429,9 @@ test('pin borrows the left margin, then shifts and finally narrows the article o
       if (width === 1280) expect(body.width).toBe(760);
       else {
         expect(body.width).toBeLessThan(760);
-        expect(preview.x + preview.width - body.x - body.width).toBeCloseTo(32, 0);
+        // The 32px article inset ends at the scrollbar, which may not be an overlay.
+        const gutter = await page.locator('.qf-md-preview').evaluate((node: HTMLElement) => node.offsetWidth - node.clientWidth);
+        expect(preview.x + preview.width - gutter - body.x - body.width).toBeCloseTo(32, 0);
       }
     }
   }
@@ -325,7 +442,8 @@ test('keyboard and touch reach the whole outline and reveal the current row on r
   const rail = page.locator('.floating-outline-rail'), panel = page.locator('.floating-outline-panel');
   await expect(rail.locator('span')).toHaveCount(40);
   await rail.press('Enter');
-  await expect(panel.locator('.floating-outline-list button')).toHaveCount(90);
+  await expect(panel.locator('.outline-item')).toHaveCount(90);
+  await expect(panel.locator('.outline-levels, .outline-fold:visible')).toHaveCount(0);
   const last = panel.getByRole('button', { name: 'Part 89' });
   await page.keyboard.press('End');
   await expect(last).toBeFocused();
@@ -453,7 +571,7 @@ test('HTML keeps the column open between jumps and PDF still offers its temporar
   await panel.getByRole('button', { name: 'Last' }).click();
   await expect.poll(() => page.frameLocator('.html-reader').locator('body').evaluate(() => window.scrollY)).toBeGreaterThan(500);
   await expect(panel.getByRole('button', { name: 'Last' })).toHaveAttribute('aria-current', 'location');
-  await panel.getByRole('button', { name: 'Top' }).click();
+  await panel.getByRole('button', { name: 'Top', exact: true }).click();
   await expect.poll(() => page.frameLocator('.html-reader').locator('body').evaluate(() => window.scrollY)).toBeLessThan(100);
   await expect(panel).toBeVisible();
   await page.locator('.rw-toolbar .html-outline-toggle').click();

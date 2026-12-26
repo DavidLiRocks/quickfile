@@ -578,13 +578,17 @@ export class ReadingWorkspace {
       () => this.readingSource ? uiText('editor.notReady') : ready())).classList.add('rw-align-end');
     return { find, format, zoom, updateZoom, zoomIn, zoomOut, previous, next };
   }
-  private openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
+  closeChoices(trigger: HTMLElement): void {
+    if (this.popupTrigger === trigger && this.popup.role === 'menu') this.closePopup(false);
+  }
+  openChoices(trigger: HTMLButtonElement, label: string, choices: Choice[]): void {
     if (!this.popup.hidden && this.popupTrigger === trigger && this.popup.role === 'menu') {
       this.closePopup(); return;
     }
     this.openPopup(trigger, 'tool', label);
     this.popup.role = 'menu';
     this.popup.classList.add('rw-choices');
+    trigger.setAttribute('aria-controls', this.popup.id);
     trigger.setAttribute('aria-expanded', 'true');
     for (const choice of choices) {
       const item = document.createElement('button');
@@ -765,7 +769,12 @@ export class ReadingWorkspace {
   };
   private readonly frameFocus = () => {
     // Focus inside an opaque HTML iframe appears as window blur in its parent.
-    queueMicrotask(() => { if (!this.disposed && this.preview.contains(document.activeElement)) this.body.dataset.focusPane = 'preview'; });
+    queueMicrotask(() => {
+      if (!this.disposed && this.preview.contains(document.activeElement)) {
+        if (this.popupTrigger?.classList.contains('outline-levels')) this.closeChoices(this.popupTrigger);
+        this.body.dataset.focusPane = 'preview';
+      }
+    });
   };
   private loadMenu() {
     return this.loadingMenu ??= import('./editor-menu').then(({ EditorMenu }) => {

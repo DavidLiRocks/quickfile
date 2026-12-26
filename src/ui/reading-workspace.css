@@ -133,6 +133,7 @@
 .rw-search button:is([aria-pressed=true],[aria-expanded=true]){background:transparent;color:var(--accent)}
 .rw-search button:is([aria-pressed=true],[aria-expanded=true]):hover{background:var(--hover)}
 .rw-choices{min-width:180px}
+.rw-workspace:has(.outline-levels[aria-expanded=true]) .rw-choices{min-width:112px}
 .rw-workspace:has(.rw-zoom[aria-expanded=true]) .rw-choices{min-width:96px;font-variant-numeric:tabular-nums}
 .rw-choices button{position:relative;display:block;width:100%;padding:5px 12px;padding-inline-start:26px;text-align:start;border:0}
 .rw-choices button:has(.qf-icon){display:flex;align-items:center;gap:8px;padding-inline-start:10px}

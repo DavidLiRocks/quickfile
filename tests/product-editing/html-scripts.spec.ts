@@ -194,6 +194,27 @@ test('scripted slides keep notes, dialogs, keyboard controls and two-way outline
   expect(errors).toEqual([]);
 });
 
+test('a cover title omitted from the outline still participates in slide navigation', async ({ page }) => {
+  const source = `<title>Guide</title><style>.slide[aria-hidden=true]{display:none}</style>
+    <section class="slide" aria-hidden="false"><h1>Guide</h1></section>
+    <section class="slide" aria-hidden="true"><h2>Chapter</h2></section>
+    <select aria-label="Page"><option>Guide</option><option>Chapter</option></select>
+    <script>
+      const pages = document.querySelector('select');
+      pages.onchange = () => document.querySelectorAll('.slide').forEach((slide, index) =>
+        slide.setAttribute('aria-hidden', String(index !== pages.selectedIndex)));
+    </script>`;
+  await page.evaluate(text => window.productTest.update(window.productTest.htmlPreviews.reportId, text), source);
+  await openReport(page);
+  await expect(frame(page).getByRole('heading', { name: 'Guide' })).toBeVisible();
+  await page.evaluate(() => window.productTest.command('view-outline'));
+  const rows = page.locator('.floating-outline-list .outline-item');
+  await expect(rows).toHaveText(['Chapter']);
+  await rows.click();
+  await expect(frame(page).getByRole('heading', { name: 'Chapter' })).toBeVisible();
+  await expect(rows).toHaveAttribute('aria-current', 'location');
+});
+
 test('local HTML runs authored and generated event attributes by default and can return to static', async ({ page }) => {
   await openReport(page);
   await expectInteractive(page);
