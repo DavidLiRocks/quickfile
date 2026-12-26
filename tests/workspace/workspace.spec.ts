@@ -236,6 +236,36 @@ test('literal source search counts without moving selection and replaces all wit
   await page.evaluate(() => window.workspaceTest.set('other')); await expect(page.locator('.rw-search')).toBeHidden();
 });
 
+test('find bar uses the compact shared chrome and left disclosure for replacement', async ({ page }) => {
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('find'));
+  const bar = page.locator('.rw-search');
+  const toggle = bar.getByRole('button', { name: '查找和替换…' });
+  const input = bar.getByRole('searchbox', { name: '源文查找' });
+  const replacement = bar.getByRole('textbox', { name: '替换为' });
+  await expect(input).toHaveAttribute('placeholder', '查找');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle.locator('svg')).toBeVisible();
+  await expect(replacement).toBeHidden();
+  await input.fill('hello');
+  await expect(bar.locator('output')).toHaveText('0 / 3');
+  const start = (await input.boundingBox())!;
+  expect((await toggle.boundingBox())!.x).toBeLessThan(start.x);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(replacement).toBeFocused();
+  expect((await replacement.boundingBox())!.x).toBe(start.x);
+  expect(await input.boundingBox()).toEqual(start);
+  await expect(bar.getByRole('button', { name: '替换', exact: true })).toHaveText('替换');
+  await expect(bar.getByRole('button', { name: '全部替换', exact: true })).toHaveText('全部替换');
+  await replacement.fill('world');
+  await toggle.press('Space');
+  await expect(replacement).toBeHidden();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('hello');
+  await toggle.click();
+  await expect(replacement).toHaveValue('world');
+});
+
 test('preview search forwards to root, replacement changes to source and readonly prevents mutation', async ({ page }) => {
   await page.getByRole('button', { name: '预览', exact: true }).click();
   await page.evaluate(() => window.workspaceTest.workspace.findCurrent('find'));

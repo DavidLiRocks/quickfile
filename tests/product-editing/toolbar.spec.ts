@@ -62,6 +62,33 @@ test('Wrap lines keeps its blue icon on hover and at the minimum editor width', 
   await expect(wrap.locator('svg')).toHaveCSS('color', 'rgb(173, 173, 178)');
 });
 
+test('compact find bars stay below the tools and keep controls in reach in narrow windows', async ({ page }) => {
+  await open(page, 'md');
+  const bar = page.locator('.qf-find-bar:visible');
+  const query = bar.getByRole('searchbox');
+  await button(page, '预览').click();
+  for (const mode of ['preview', 'source']) {
+    if (mode === 'source') await button(page, '源文').click();
+    await button(page, '查找').click();
+    await expect(query).toBeFocused();
+    await expect(bar.locator('output')).toBeEmpty();
+    await expect(bar.locator('[aria-expanded]')).toHaveCount(mode === 'preview' ? 0 : 1);
+    await query.fill('Original');
+    await expect(bar.locator('output')).toHaveText(mode === 'preview' ? '1 / 1' : '0 / 1');
+    const tools = (await page.locator('.rw-toolbar').boundingBox())!;
+    expect((await bar.boundingBox())!.y).toBeGreaterThanOrEqual(tools.y + tools.height - 1);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect.poll(() => bar.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && node.scrollWidth <= node.clientWidth;
+    })).toBe(true);
+    await expect(bar.getByRole('button', { name: '关闭查找' })).toBeInViewport();
+    await expect(bar.locator('output')).toHaveAttribute('aria-live', 'polite');
+    await query.press('Escape');
+    await page.setViewportSize({ width: 980, height: 640 });
+  }
+});
+
 test('preview and source search share theme colors and Insert uses the primary button palette', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await open(page, 'md');

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
+test.use({ locale: 'zh-CN' });
 test.beforeEach(async ({ page }) => { await page.goto('/tests/search/fixture.html'); await page.waitForFunction(() => !!window.searchFixture); });
 test('Markdown indexes committed body across inline nodes, excludes tools/diagrams and rejects stale results', async ({ page }) => {
   await page.evaluate(() => window.searchFixture.open('markdown', '# Title\n\nHello **Need**le and needle.\n\n```mermaid\ngraph TD\n Needle-->SecretDiagram\n```'));
@@ -19,7 +20,9 @@ test('plain/code search uses current reading string, offscreen navigation and pa
   expect((await page.evaluate(() => window.searchFixture.search('literal.*target'))).matches).toHaveLength(1);
   expect(await page.evaluate(() => window.searchFixture.navigate(0))).toEqual({ accepted: true });
   await expect(page.locator('.qf-reading-match')).toHaveText('literal.*target'); await expect(page.locator('.qf-reading-match')).toBeInViewport();
-  await page.evaluate(() => window.searchFixture.panel()); await expect(page.getByRole('search')).toContainText('预览');
+  await page.evaluate(() => window.searchFixture.panel());
+  await expect(page.getByRole('search')).toHaveAccessibleName('预览查找');
+  await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder', '查找');
   await page.getByRole('searchbox').fill('normal'); await expect(page.locator('.qf-preview-find output')).toContainText('/ 399');
   await page.getByRole('searchbox').press('Escape'); await expect(page.getByRole('search')).toHaveCount(0); await expect(page.locator('#return-focus')).toBeFocused();
   await expect(page.locator('.qf-reading-match')).toHaveCount(0);
@@ -27,6 +30,37 @@ test('plain/code search uses current reading string, offscreen navigation and pa
   const result = await page.evaluate(() => window.searchFixture.search('  "needle": 1')); expect(result.matches).toHaveLength(1);
   expect(await page.evaluate(() => window.searchFixture.navigate(0))).toEqual({ accepted: true });
 });
+test('preview find toggles match case without exposing replacement or resetting the query', async ({ page }) => {
+  await page.evaluate(async () => {
+    await window.searchFixture.open('markdown', 'Draft draft');
+    window.searchFixture.panel();
+  });
+  const bar = page.getByRole('search', { name: '预览查找' });
+  const input = bar.getByRole('searchbox');
+  const sensitive = bar.getByRole('button', { name: '区分大小写' });
+  await expect(bar.locator('[aria-expanded], input[type=text]')).toHaveCount(0);
+  await expect(sensitive).toHaveText('Aa');
+  await input.fill('draft');
+  await expect(bar.locator('output')).toHaveText('1 / 2');
+  await sensitive.click();
+  await expect(sensitive).toHaveAttribute('aria-pressed', 'true');
+  await expect(input).toHaveValue('draft');
+  await expect(bar.locator('output')).toHaveText('1 / 1');
+  await input.fill('DRAFT');
+  await expect(bar.locator('output')).toHaveText('无匹配');
+  await expect(bar.getByRole('button', { name: '下一处' })).toBeDisabled();
+  await sensitive.press('Space');
+  await expect(bar.locator('output')).toHaveText('1 / 2');
+  await input.press('Shift+Enter');
+  await expect(bar.locator('output')).toHaveText('2 / 2');
+  await input.fill('absent');
+  await expect(bar.locator('output')).toHaveText('无匹配');
+  await bar.getByRole('button', { name: '关闭查找' }).click();
+  await page.evaluate(() => window.searchFixture.panel());
+  await expect(input).toHaveValue('');
+  await expect(bar.locator('output')).toBeEmpty();
+});
+
 test('HTML opaque bridge searches visible text, highlights without marks and retains isolation', async ({ page }) => {
   await page.evaluate(() => window.searchFixture.open('html', '<!doctype html><style>.hide{display:none}[data-qf-search-overlay]{pointer-events:auto!important;position:static!important}body{margin:36px}p{margin-top:900px}</style><h1>Needle <b>inline</b></h1><span class="hide">SecretHidden</span><details><summary>Summary</summary><div>ClosedSecret</div></details><span style="font-size:0">ZeroSecret</span><p>needle tail</p><script>window.authorRan=true</script>'));
   expect((await page.evaluate(() => window.searchFixture.search('needle'))).matches).toHaveLength(2);

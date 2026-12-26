@@ -2,7 +2,7 @@ import { SEARCH_LIMITS, type PreviewSearchResult, type PreviewSearchTarget } fro
 import { I18nService } from '../i18n/service';
 import { icon, type IconName } from '../ui/icons';
 import '../settings/theme.css';
-import './panel.css';
+import './find-bar.css';
 
 /** Independent preview/PDF find popover. It never exposes source replacement. */
 export class PreviewFindPanel {
@@ -11,7 +11,7 @@ export class PreviewFindPanel {
   private count?: HTMLElement;
   private previous?: HTMLButtonElement;
   private next?: HTMLButtonElement;
-  private sensitive?: HTMLInputElement;
+  private sensitive?: HTMLButtonElement;
   private target?: PreviewSearchTarget;
   private result?: PreviewSearchResult;
   private current = -1;
@@ -29,16 +29,19 @@ export class PreviewFindPanel {
     this.ownedLocale = !options.i18n;
   }
   private readonly ownedLocale: boolean;
-  private status(key: string): void { this.statusKey = key; if (this.count) this.count.textContent = this.i18n.message(key); }
+  private status(key: string): void {
+    this.statusKey = key;
+    if (this.count) this.count.textContent = key === 'search.prompt' ? '' : this.i18n.message(key);
+  }
   private refreshLabels(): void {
     if (!this.root || !this.input) return;
     const find = this.i18n.message(this.target?.scope === 'pdf' ? 'search.pdf' : 'search.preview');
     this.root.dir = this.i18n.snapshot().direction; this.root.setAttribute('aria-label', find);
-    this.input.placeholder = find; this.input.setAttribute('aria-label', find);
-    this.root.querySelector('strong')!.textContent = this.target?.scope === 'pdf' ? 'PDF' : this.i18n.message('mode.preview');
-    this.root.querySelector('.qf-find-case')!.textContent = this.i18n.message('search.caseSensitive');
-    this.previous?.setAttribute('aria-label', this.i18n.message('search.previous')); this.next?.setAttribute('aria-label', this.i18n.message('search.next'));
-    this.root.querySelector('.qf-find-close')!.setAttribute('aria-label', this.i18n.message('search.close'));
+    this.input.placeholder = this.i18n.message('search.find'); this.input.setAttribute('aria-label', find);
+    for (const button of this.root.querySelectorAll('button')) {
+      button.title = this.i18n.message(button.dataset.message!);
+      button.setAttribute('aria-label', button.title);
+    }
     if (this.result && !this.statusKey) this.report(); else this.status(this.statusKey || 'search.prompt');
   }
   open(target: PreviewSearchTarget, returnFocus?: HTMLElement | null): void {
@@ -47,18 +50,33 @@ export class PreviewFindPanel {
     this.close(false); this.target = target;
     const doc = this.parent.ownerDocument;
     this.focus = returnFocus === undefined ? doc.activeElement as HTMLElement | null : returnFocus;
-    const root = this.root = doc.createElement('section'); root.className = 'qf-preview-find'; root.setAttribute('role', 'search');
-    const label = target.scope === 'pdf' ? 'PDF' : this.i18n.message('mode.preview');
-    const scope = doc.createElement('strong'); scope.className = 'qf-preview-find-scope'; scope.textContent = label;
+    const root = this.root = doc.createElement('section'); root.className = 'qf-find-bar qf-preview-find'; root.setAttribute('role', 'search');
     const input = this.input = doc.createElement('input'); input.type = 'search'; input.maxLength = SEARCH_LIMITS.query;
     input.autocomplete = 'off'; input.spellcheck = false;
-    const caseLabel = doc.createElement('label'), sensitive = this.sensitive = doc.createElement('input'), caseText = doc.createElement('span'); caseText.className = 'qf-find-case'; sensitive.type = 'checkbox'; caseLabel.append(sensitive, caseText);
-    const button = (name: string, glyph: IconName, action: () => void) => { const node = doc.createElement('button'); node.type = 'button'; node.setAttribute('aria-label', name); node.append(icon(glyph)); node.addEventListener('click', action); return node; };
-    this.previous = button(this.i18n.message('search.previous'), 'arrow-up', () => { void this.move(-1); }); this.next = button(this.i18n.message('search.next'), 'arrow-down', () => { void this.move(1); });
-    const close = button(this.i18n.message('search.close'), 'remove', () => this.close()); close.className = 'qf-find-close';
-    const count = this.count = doc.createElement('output'); count.setAttribute('aria-live', 'polite'); this.status('search.prompt');
-    root.append(scope, input, caseLabel, this.previous, this.next, close, count);
-    input.addEventListener('input', () => this.schedule()); sensitive.addEventListener('change', () => this.schedule());
+    const button = (key: string, glyph: IconName | 'Aa', action: () => void) => {
+      const node = doc.createElement('button');
+      node.type = 'button';
+      node.dataset.message = key;
+      node.append(glyph === 'Aa' ? glyph : icon(glyph));
+      node.addEventListener('click', action);
+      return node;
+    };
+    const sensitive = this.sensitive = button('search.caseSensitive', 'Aa', () => {
+      sensitive.setAttribute('aria-pressed', String(sensitive.getAttribute('aria-pressed') !== 'true'));
+      this.schedule();
+    });
+    sensitive.setAttribute('aria-pressed', 'false');
+    this.previous = button('search.previous', 'arrow-up', () => { void this.move(-1); });
+    this.next = button('search.next', 'arrow-down', () => { void this.move(1); });
+    this.previous.className = 'qf-find-previous';
+    const close = button('search.close', 'remove', () => this.close());
+    const count = this.count = doc.createElement('output'); count.setAttribute('aria-live', 'polite');
+    this.statusKey = 'search.prompt';
+    const row = doc.createElement('div');
+    row.className = 'qf-find-row';
+    row.append(input, count, sensitive, this.previous, this.next, close);
+    root.append(row);
+    input.addEventListener('input', () => this.schedule());
     root.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.close(); }
       else if (event.key === 'Enter' && event.target === input) { event.preventDefault(); if (this.timer) { clearTimeout(this.timer); this.timer = undefined; void this.search(); } else void this.move(event.shiftKey ? -1 : 1); }
@@ -83,7 +101,7 @@ export class PreviewFindPanel {
     const target = this.target, text = this.input?.value; if (!target || !text) return;
     this.run?.abort(); const run = this.run = new AbortController(), sequence = ++this.sequence;
     try {
-      const result = await target.search({ text, caseSensitive: !!this.sensitive?.checked, requestId: `find-${sequence}-${crypto.randomUUID()}` }, run.signal);
+      const result = await target.search({ text, caseSensitive: this.sensitive?.getAttribute('aria-pressed') === 'true', requestId: `find-${sequence}-${crypto.randomUUID()}` }, run.signal);
       if (this.run !== run || run.signal.aborted || sequence !== this.sequence || this.target !== target) return;
       this.result = result; this.current = -1; this.statusKey = ''; this.report(); this.updateButtons();
       if (result.matches.length) await this.move(1);
@@ -106,6 +124,7 @@ export class PreviewFindPanel {
   private report(): void {
     const result = this.result; if (!result || !this.count) return;
     if (result.status === 'no-text') { this.status(result.scope === 'pdf' ? 'search.noPdfText' : 'search.noText'); return; }
+    if (!result.matches.length && !result.truncated) { this.status('search.none'); return; }
     this.count.textContent = this.i18n.message(result.truncated ? 'search.limited' : 'search.count', { current: this.current < 0 ? 0 : this.current + 1, total: result.matches.length });
   }
 }

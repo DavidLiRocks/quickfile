@@ -7,11 +7,19 @@ import type { BufferStore } from '../editor/buffers';
 import type { EditorHost } from '../editor/host';
 import { indexSourceMatches, sourceMatchAt, SOURCE_SEARCH_LIMITS, type SourceMatch, type SourceSearchIndex } from './source-search-task';
 import { positionWorkspaceLayer } from './layout';
+import { setButtonIcon, type IconName } from './icons';
+import '../settings/theme.css';
+import '../search/find-bar.css';
 export { positionWorkspaceLayer } from './layout';
 
 const refreshSearch = StateEffect.define<null>();
 function control(label: string, action: () => void): HTMLButtonElement {
   const node = document.createElement('button'); node.type = 'button'; node.textContent = label; node.addEventListener('click', action); return node;
+}
+function iconControl(label: string, name: IconName, action: () => void): HTMLButtonElement {
+  const node = control('', action);
+  setButtonIcon(node, name, label);
+  return node;
 }
 /** Literal CM search with a bounded, cancelable index. Preview offsets never enter this class. */
 export class SourceSearch {
@@ -37,22 +45,32 @@ export class SourceSearch {
   private readonly cleanup: (() => void)[] = [];
   private task?: { abort: AbortController; documentId: string; revision: number; ready: Promise<void> };
   constructor(private readonly options: { parent: HTMLElement; host: EditorHost; buffers: BufferStore; feedback(message: string | MessageRef): void }) {
-    this.node.className = 'rw-popover rw-search'; this.node.hidden = true; this.node.setAttribute('role', 'dialog'); this.node.setAttribute('aria-label', uiText("search.source"));
-    const scope = document.createElement('strong'); scope.textContent = uiText("search.source");
-    this.input.type = 'search'; this.input.maxLength = SOURCE_SEARCH_LIMITS.queryLength; this.input.title = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.input.placeholder = uiText("search.source"); this.input.setAttribute('aria-label', uiText("search.source"));
+    this.node.className = 'qf-find-bar rw-search'; this.node.hidden = true; this.node.setAttribute('role', 'dialog'); this.node.setAttribute('aria-label', uiText("search.source"));
+    this.input.type = 'search'; this.input.maxLength = SOURCE_SEARCH_LIMITS.queryLength; this.input.title = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.input.placeholder = uiText("search.find"); this.input.setAttribute('aria-label', uiText("search.source"));
+    this.input.autocomplete = this.replacement.autocomplete = 'off';
+    this.input.spellcheck = this.replacement.spellcheck = false;
     this.replacement.type = 'text'; this.replacement.placeholder = uiText("search.replaceWith"); this.replacement.setAttribute('aria-label', uiText("search.replaceWith")); this.count.setAttribute('aria-live', 'polite');
     this.caseButton = control('Aa', () => { this.caseSensitive = !this.caseSensitive; this.caseButton.setAttribute('aria-pressed', String(this.caseSensitive)); this.updateQuery(); });
     this.caseButton.setAttribute('aria-label', uiText("search.caseSensitive")); this.caseButton.title = uiText("search.caseSensitive"); this.caseButton.setAttribute('aria-pressed', 'false');
-    this.previousButton = control(uiText("search.previous"), () => { void this.navigate(-1); }); this.nextButton = control(uiText("search.next"), () => { void this.navigate(1); });
-    const row = document.createElement('div'); row.className = 'rw-search-row'; row.append(this.input, this.caseButton, this.previousButton, this.nextButton);
+    this.previousButton = iconControl(uiText('search.previous'), 'arrow-up', () => { void this.navigate(-1); });
+    this.nextButton = iconControl(uiText('search.next'), 'arrow-down', () => { void this.navigate(1); });
+    this.previousButton.className = 'qf-find-previous';
+    const close = iconControl(uiText('search.close'), 'remove', () => this.close());
     this.replaceButton = control(uiText("search.replace"), () => { void this.replace(false); }); this.replaceAllButton = control(uiText("search.replaceAll"), () => { void this.replace(true); });
-    this.replaceRow.className = 'rw-search-row'; this.replaceRow.append(this.replacement, this.replaceButton, this.replaceAllButton);
-    this.toggleReplace = control(uiText('menu.findReplace'), () => {
+    this.replaceRow.className = 'rw-search-row qf-find-row qf-find-replace';
+    this.replaceRow.id = `replace-${crypto.randomUUID()}`;
+    this.replaceRow.append(this.replacement, this.replaceButton, this.replaceAllButton);
+    this.toggleReplace = iconControl(uiText('menu.findReplace'), 'right', () => {
       this.setReplace(!!this.replaceRow.hidden);
       this.reposition();
       (this.replaceRow.hidden ? this.input : this.replacement).focus();
     });
-    this.node.append(scope, row, this.count, this.replaceRow, this.toggleReplace, control(uiText("search.close"), () => this.close())); this.options.parent.append(this.node);
+    this.toggleReplace.setAttribute('aria-controls', this.replaceRow.id);
+    const row = document.createElement('div');
+    row.className = 'rw-search-row qf-find-row';
+    row.append(this.toggleReplace, this.input, this.count, this.caseButton, this.previousButton, this.nextButton, close);
+    this.node.append(row, this.replaceRow);
+    this.options.parent.append(this.node);
     this.input.addEventListener('input', () => this.updateQuery());
     this.input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void this.navigate(event.shiftKey ? -1 : 1); } });
     this.cleanup.push(bindPopupChrome(this.node), appI18n.subscribe(() => { this.input.title = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.renderCount(); this.updateButtons(); this.reposition(); }));
@@ -115,7 +133,7 @@ export class SourceSearch {
       this.task = undefined; this.count.textContent = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.updateButtons(); this.draw(); return;
     }
     const task = this.task = { abort: new AbortController(), documentId: buffer.documentId, revision: buffer.revision, ready: Promise.resolve() };
-    this.count.textContent = this.query.valid ? uiText("search.searching") : uiText("search.prompt"); this.updateButtons(); this.draw();
+    this.count.textContent = this.query.valid ? uiText("search.searching") : ''; this.updateButtons(); this.draw();
     task.ready = indexSourceMatches(buffer.state, this.query, task.abort.signal).then(index => {
       if (!index || !this.current(task)) return;
       this.index = index; this.renderCount(); this.updateButtons(); this.draw();
@@ -127,7 +145,7 @@ export class SourceSearch {
   }
   private draw(): void { if (this.options.host.mounted) this.options.host.view.dispatch({ effects: refreshSearch.of(null) }); }
   private renderCount(): void {
-    if (!this.query.valid) { this.count.textContent = uiText("search.prompt"); return; }
+    if (!this.query.valid) { this.count.textContent = ''; return; }
     const total = this.index?.matches.length ?? 0;
     this.count.textContent = !total ? uiText('search.none') : uiText(this.index?.limited ? 'search.limited' : 'search.count', { current: this.selected >= 0 ? this.selected + 1 : 0, total });
     this.count.dataset.durationMs = String(this.index?.durationMs ?? 0); this.count.dataset.maxSliceMs = String(this.index?.maxSliceMs ?? 0);
