@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { distribution, heartbeatIntervals, memorySeries, visibleWorkload } from './report.mjs';
+import { distribution, foregroundWorkload, heartbeatIntervals, memorySeries, visibleWorkload } from './report.mjs';
 
 test('reports nearest-rank P95 and excludes missing values from valid timings', () => {
   assert.deepEqual(distribution([null, ...Array.from({ length: 20 }, (_, i) => 20 - i)]),
@@ -94,4 +94,32 @@ test('distinguishes setup, workload and idle gaps without reusing an earlier wor
     ['ready', null, null], ['pinned', 1, 222], ['end', 0, null],
     ['idle', 1, null], ['idle', 10, 1097], ['done', null, null],
   ]);
+});
+
+const observation = (ms, stage, visible = true, focused = true) => ({
+  machAbsoluteNs: String(ms * 1e6), observation: { data: { stage, visible, focused } },
+});
+test('keeps a single foreground span separate from cumulative visible time', () => {
+  const events = [observation(0, 'ready', false), observation(50, 'pinned', 'visible'), observation(550),
+    observation(900, 'cycle', true, false), observation(1100), observation(1900, 'end'), observation(2500, 'idle', false)];
+  assert.equal(visibleWorkload(events).visibleMs, 1850);
+  assert.deepEqual(foregroundWorkload(events), { ended: true, elapsedMs: 1850, longestMs: 800,
+    hidden: 0, unfocused: 1, unknown: 0, gaps: 0, continuousMs: null });
+  assert.equal(foregroundWorkload(events.slice(1, 3)).ended, false);
+  assert.equal(foregroundWorkload(events.slice(1, 3)).longestMs, 500);
+  assert.equal(foregroundWorkload(events.slice(1, 3)).continuousMs, null);
+  assert.equal(foregroundWorkload(events.slice(2)), null);
+});
+test('bounds foreground evidence at hidden, missing, regressing or widely separated samples', () => {
+  const missing = observation(1400); delete missing.observation.data.focused;
+  const events = [observation(0, 'pinned'), observation(500), observation(800, undefined, false), observation(1000),
+    missing, observation(1600), observation(3700), observation(4600), observation(4500), observation(4900, 'end')];
+  assert.deepEqual(foregroundWorkload(events), { ended: true, elapsedMs: 4900, longestMs: 900,
+    hidden: 1, unfocused: 0, unknown: 1, gaps: 2, continuousMs: null });
+  const ok = [observation(20, 'pinned'), { machAbsoluteNs: '80000000', observation: { data: { stage: 'switch' } } },
+    observation(2020, 'cycle'), observation(3200, 'end')];
+  assert.equal(foregroundWorkload(ok).continuousMs, 3180);
+  assert.equal(foregroundWorkload([...ok.slice(0, 2), ...ok]).continuousMs, null);
+  const late = { ...observation(2020, 'end'), machAbsoluteNs: '2020000001' };
+  assert.equal(foregroundWorkload([ok[0], late]).continuousMs, null);
 });

@@ -126,6 +126,41 @@ export function visibleWorkload(events) {
   }
   return null;
 }
+// A visible but unfocused window does not establish uninterrupted foreground
+// time. Preserve the longest observed span even when the run never reached end.
+export function foregroundWorkload(events) {
+  const ms = ns => Number(ns / 1000000n);
+  let start, previous, span = 0n, longest = 0n, hidden = 0, unfocused = 0, unknown = 0, gaps = 0;
+  for (const { observation: { data }, machAbsoluteNs } of events) {
+    const at = BigInt(machAbsoluteNs);
+    if (start === undefined) {
+      if (data.stage !== 'pinned') continue;
+      start = at;
+    } else if (data.stage === 'pinned') {
+      // Do not bridge two workloads, even if no end marker was recorded.
+      gaps++;
+      previous = undefined;
+    }
+    const ended = data.stage === 'end';
+    if (!ended && data.stage !== 'pinned' && data.visible === undefined && data.focused === undefined) continue;
+    const visible = data.visible === true || data.visible === 'visible';
+    const active = visible && data.focused === true;
+    if (data.visible === false || data.visible === 'hidden') hidden++;
+    else if (data.focused === false) unfocused++;
+    else if (!active) unknown++;
+    const delta = previous ? at - previous.at : 0n;
+    const gap = delta < 0n || delta > 2000000000n;
+    if (gap) gaps++;
+    span = previous?.active && active && !gap ? span + delta : 0n;
+    if (span > longest) longest = span;
+    previous = { at, active };
+    if (ended) return { ended, elapsedMs: ms(at - start), longestMs: ms(longest), hidden, unfocused, unknown, gaps,
+      continuousMs: hidden || unfocused || unknown || gaps ? null : ms(span) };
+  }
+  if (start === undefined) return null;
+  return { ended: false, elapsedMs: ms(previous.at - start), longestMs: ms(longest), hidden, unfocused, unknown, gaps, continuousMs: null };
+}
+
 function trial(dir) {
   if (!existsSync(path.join(dir, 'actions.jsonl'))) return null;
   const actions = lines(path.join(dir, 'actions.jsonl'));
@@ -133,6 +168,7 @@ function trial(dir) {
   const metric = (records, field) => distribution(records.map(row => row[field]));
   const memory = path.join(dir, 'memory.jsonl');
   const events = path.join(dir, 'events.jsonl');
+  const observations = existsSync(events) ? lines(events) : [];
   const active = rows('search'), cancels = rows('cancel'), switches = rows('switch');
   const slowest = switches.reduce((max, row) => Number.isFinite(row.ms) && (!max || row.ms > max.ms) ? row : max, null);
   const written = new Map(rows('written').map(row => [row.revision, row.writtenNs]));
@@ -140,7 +176,7 @@ function trial(dir) {
     Number(BigInt(row.nodeNs) - BigInt(written.get(row.revision))) / 1e6);
   return {
     ended: rows('end').at(-1), restored: rows('restored').at(-1), exit: rows('exit').at(-1), failures: rows('failure'),
-    visibility: existsSync(events) ? visibleWorkload(lines(events)) : null,
+    visibility: visibleWorkload(observations), foreground: foregroundWorkload(observations),
     stale: Math.max(0, ...actions.map(action => action.stale ?? 0)),
     searchMs: Object.fromEntries(['pathFeedback', 'sourceFeedback', 'clearFeedback', 'firstPath', 'firstSource', 'pdfMs', 'textMs', 'total']
       .map(field => [field, metric(active, field)])),
