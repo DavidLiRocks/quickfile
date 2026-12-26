@@ -5,6 +5,7 @@ import { SearchQuery } from '@codemirror/search';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { BufferStore } from '../editor/buffers';
 import type { EditorHost } from '../editor/host';
+import type { FindSession } from '../search/find-session';
 import { indexSourceMatches, sourceMatchAt, SOURCE_SEARCH_LIMITS, type SourceMatch, type SourceSearchIndex } from './source-search-task';
 import { positionWorkspaceLayer } from './layout';
 import { setButtonIcon, type IconName } from './icons';
@@ -41,16 +42,20 @@ export class SourceSearch {
   private returnFocus?: HTMLElement;
   private trigger?: HTMLElement;
   private revision = -1;
-  private caseSensitive = false;
   private readonly cleanup: (() => void)[] = [];
   private task?: { abort: AbortController; documentId: string; revision: number; ready: Promise<void> };
-  constructor(private readonly options: { parent: HTMLElement; host: EditorHost; buffers: BufferStore; feedback(message: string | MessageRef): void }) {
+  constructor(private readonly options: { parent: HTMLElement; host: EditorHost; buffers: BufferStore; session(): FindSession; feedback(message: string | MessageRef): void }) {
     this.node.className = 'qf-find-bar rw-search'; this.node.hidden = true; this.node.setAttribute('role', 'dialog'); this.node.setAttribute('aria-label', uiText("search.source"));
     this.input.type = 'search'; this.input.maxLength = SOURCE_SEARCH_LIMITS.queryLength; this.input.title = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.input.placeholder = uiText("search.find"); this.input.setAttribute('aria-label', uiText("search.source"));
     this.input.autocomplete = this.replacement.autocomplete = 'off';
     this.input.spellcheck = this.replacement.spellcheck = false;
     this.replacement.type = 'text'; this.replacement.placeholder = uiText("search.replaceWith"); this.replacement.setAttribute('aria-label', uiText("search.replaceWith")); this.count.setAttribute('aria-live', 'polite');
-    this.caseButton = control('Aa', () => { this.caseSensitive = !this.caseSensitive; this.caseButton.setAttribute('aria-pressed', String(this.caseSensitive)); this.updateQuery(); });
+    this.caseButton = control('Aa', () => {
+      const session = this.options.session();
+      session.caseSensitive = !session.caseSensitive;
+      this.caseButton.setAttribute('aria-pressed', String(session.caseSensitive));
+      this.updateQuery();
+    });
     this.caseButton.setAttribute('aria-label', uiText("search.caseSensitive")); this.caseButton.title = uiText("search.caseSensitive"); this.caseButton.setAttribute('aria-pressed', 'false');
     this.previousButton = iconControl(uiText('search.previous'), 'arrow-up', () => { void this.navigate(-1); });
     this.nextButton = iconControl(uiText('search.next'), 'arrow-down', () => { void this.navigate(1); });
@@ -71,7 +76,8 @@ export class SourceSearch {
     row.append(this.toggleReplace, this.input, this.count, this.caseButton, this.previousButton, this.nextButton, close);
     this.node.append(row, this.replaceRow);
     this.options.parent.append(this.node);
-    this.input.addEventListener('input', () => this.updateQuery());
+    this.input.addEventListener('input', () => { this.options.session().text = this.input.value; this.updateQuery(); });
+    this.replacement.addEventListener('input', () => { this.options.session().replacement = this.replacement.value; });
     this.input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void this.navigate(event.shiftKey ? -1 : 1); } });
     this.cleanup.push(bindPopupChrome(this.node), appI18n.subscribe(() => { this.input.title = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.renderCount(); this.updateButtons(); this.reposition(); }));
   }
@@ -85,10 +91,16 @@ export class SourceSearch {
     this.trigger = trigger; this.setReplace(replace);
     if (!this.isOpen) {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null; this.returnFocus = focused?.closest('.cm-editor') ? focused : trigger;
-      this.input.value = ''; this.replacement.value = ''; this.selected = -1; this.revision = -1;
-      this.node.hidden = false; this.install(); this.updateQuery();
+      const session = this.options.session();
+      this.input.value = session.text;
+      this.replacement.value = session.replacement;
+      this.caseButton.setAttribute('aria-pressed', String(session.caseSensitive));
+      this.node.hidden = false;
+      this.install();
+      this.updateQuery('open');
     }
-    this.reposition(); this.input.focus(); this.input.select();
+    this.reposition();
+    this.input.focus(); this.input.select();
   }
   close(restore = true): void {
     this.task?.abort.abort(); this.task = undefined; this.index = undefined;
@@ -124,11 +136,14 @@ export class SourceSearch {
     const view = this.options.host.view;
     view.dispatch({ effects: this.compartment.get(view.state) === undefined ? StateEffect.appendConfig.of(this.compartment.of(extension)) : this.compartment.reconfigure(extension) });
   }
-  private updateQuery(): void {
+  private updateQuery(reason: 'open' | 'change' = 'change'): void {
     this.task?.abort.abort(); this.index = undefined; this.selected = -1;
     if (!this.options.host.mounted || !this.isOpen) return;
     const buffer = this.options.buffers.get(this.options.host.documentId!); this.revision = buffer.revision;
-    this.query = new SearchQuery({ search: this.input.value, caseSensitive: this.caseSensitive, literal: true, regexp: false });
+    const session = this.options.session();
+    const resume = reason === 'open' ? session.sourceIndex(this.revision) : undefined;
+    if (resume === undefined) session.clearPosition();
+    this.query = new SearchQuery({ search: session.text, caseSensitive: session.caseSensitive, literal: true, regexp: false });
     if (this.input.value.length > SOURCE_SEARCH_LIMITS.queryLength) {
       this.task = undefined; this.count.textContent = uiText('search.queryLimit', { limit: SOURCE_SEARCH_LIMITS.queryLength }); this.updateButtons(); this.draw(); return;
     }
@@ -136,7 +151,9 @@ export class SourceSearch {
     this.count.textContent = this.query.valid ? uiText("search.searching") : ''; this.updateButtons(); this.draw();
     task.ready = indexSourceMatches(buffer.state, this.query, task.abort.signal).then(index => {
       if (!index || !this.current(task)) return;
-      this.index = index; this.renderCount(); this.updateButtons(); this.draw();
+      this.index = index;
+      if (resume !== undefined && index.matches[resume]) this.selectMatch(resume);
+      this.renderCount(); this.updateButtons(); this.draw();
     }).catch(() => { if (this.current(task)) { this.count.textContent = uiText("search.failed"); this.updateButtons(); } });
   }
   private current(task: NonNullable<SourceSearch['task']>): boolean {
@@ -169,8 +186,15 @@ export class SourceSearch {
       const position = sourceMatchAt(matches, direction === 1 ? selection.to : selection.from);
       this.selected = direction === 1 ? position % matches.length : (position - 1 + matches.length) % matches.length;
     } else this.selected = (this.selected + direction + matches.length) % matches.length;
-    const match = matches[this.selected];
-    view.dispatch({ selection: { anchor: match.from, head: match.to }, effects: EditorView.scrollIntoView(match.from, { y: 'center' }) }); this.renderCount(); return match;
+    const match = this.selectMatch(this.selected);
+    this.renderCount(); return match;
+  }
+  private selectMatch(index: number): SourceMatch {
+    this.selected = index;
+    this.options.session().rememberSource(this.revision, index);
+    const match = this.index!.matches[index];
+    this.options.host.view.dispatch({ selection: { anchor: match.from, head: match.to }, effects: EditorView.scrollIntoView(match.from, { y: 'center' }) });
+    return match;
   }
   private matchForSelection(): number {
     const matches = this.index?.matches; if (!matches?.length || !this.options.host.mounted) return -1;

@@ -53,10 +53,20 @@ test('preview find toggles match case without exposing replacement or resetting 
   await expect(bar.locator('output')).toHaveText('1 / 2');
   await input.press('Shift+Enter');
   await expect(bar.locator('output')).toHaveText('2 / 2');
+  await input.press('Escape');
+  await page.evaluate(() => window.searchFixture.panel());
+  await expect(input).toHaveValue('DRAFT');
+  await expect(bar.locator('output')).toHaveText('2 / 2');
   await input.fill('absent');
   await expect(bar.locator('output')).toHaveText('无匹配');
   await bar.getByRole('button', { name: '关闭查找' }).click();
   await page.evaluate(() => window.searchFixture.panel());
+  await expect(input).toHaveValue('absent');
+  await expect(bar.locator('output')).toHaveText('无匹配');
+  await page.evaluate(async () => {
+    await window.searchFixture.open('markdown', 'Another document');
+    window.searchFixture.panel();
+  });
   await expect(input).toHaveValue('');
   await expect(bar.locator('output')).toBeEmpty();
 });

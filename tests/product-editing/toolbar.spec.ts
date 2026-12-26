@@ -67,13 +67,24 @@ test('compact find bars stay below the tools and keep controls in reach in narro
   const bar = page.locator('.qf-find-bar:visible');
   const query = bar.getByRole('searchbox');
   await button(page, '预览').click();
-  for (const mode of ['preview', 'source']) {
+  for (const mode of ['preview', 'source', 'split']) {
     if (mode === 'source') await button(page, '源文').click();
+    if (mode === 'split') await button(page, '双栏').click();
     await button(page, '查找').click();
     await expect(query).toBeFocused();
-    await expect(bar.locator('output')).toBeEmpty();
-    await expect(bar.locator('[aria-expanded]')).toHaveCount(mode === 'preview' ? 0 : 1);
-    await query.fill('Original');
+    await expect(query).toHaveCSS('box-shadow', 'none');
+    const toggle = bar.locator('button[aria-expanded]');
+    if (mode === 'preview') {
+      await expect(toggle).toHaveCount(0);
+      await expect(bar.locator('.qf-find-row > :first-child')).toHaveRole('searchbox');
+      await expect(bar.locator('output')).toBeEmpty();
+      await query.fill('Original');
+    } else {
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(toggle.locator('svg')).toBeVisible();
+      expect((await toggle.boundingBox())!.x).toBeLessThan((await query.boundingBox())!.x);
+      await expect(query).toHaveValue('Original');
+    }
     await expect(bar.locator('output')).toHaveText(mode === 'preview' ? '1 / 1' : '0 / 1');
     const tools = (await page.locator('.rw-toolbar').boundingBox())!;
     expect((await bar.boundingBox())!.y).toBeGreaterThanOrEqual(tools.y + tools.height - 1);
@@ -87,6 +98,70 @@ test('compact find bars stay below the tools and keep controls in reach in narro
     await query.press('Escape');
     await page.setViewportSize({ width: 980, height: 640 });
   }
+});
+
+test('preview Find resumes the same match and the Replace menu command carries the query into source', async ({ page }) => {
+  await page.evaluate(() => window.productTest.update('md', '# ABC\n\nabc and abc.'));
+  await open(page, 'md');
+  const preview = page.locator('.qf-preview-find');
+  const query = preview.getByRole('searchbox');
+  const count = preview.locator('output');
+  await button(page, '查找').click();
+  await query.fill('abc');
+  await preview.getByRole('button', { name: '区分大小写' }).click();
+  await expect(count).toHaveText('1 / 2');
+  await query.press('Enter');
+  await expect(count).toHaveText('2 / 2');
+  await preview.getByRole('button', { name: '关闭查找' }).click();
+  await expect(preview).toBeHidden();
+  await page.evaluate(() => window.productTest.command('find'));
+  await expect(query).toHaveValue('abc');
+  await expect(count).toHaveText('2 / 2');
+  await button(page, '复制').click();
+  await expect(preview).toBeHidden();
+  await expect(page.locator('.rw-choices')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await button(page, '查找').click();
+  await expect(count).toHaveText('2 / 2');
+  await expect(preview.locator('button[aria-expanded]')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.command('replace'));
+  await expect(preview).toBeHidden();
+  const source = page.locator('.rw-search');
+  await expect(source.getByRole('searchbox')).toHaveValue('abc');
+  await expect(source.getByRole('searchbox')).toBeFocused();
+  await expect(source.getByRole('textbox')).toBeVisible();
+  await expect(source.locator('output')).toHaveText('0 / 2');
+  await expect(source.locator('button[aria-expanded=true]')).toBeVisible();
+  await expect(page.locator('.cm-content')).toHaveText(/abc and abc/);
+});
+
+test('PDF and read-only previews only offer Find; clicking the page dismisses it', async ({ page }) => {
+  for (const id of ['md', 'pdf']) {
+    await open(page, id);
+    if (id === 'md') await page.evaluate(() => window.productTest.app().editing!.session.buffers.setWritable('md', false));
+    await button(page, '查找').click();
+    const bar = page.locator('.qf-preview-find');
+    await expect(bar.getByRole('searchbox')).toBeFocused();
+    await expect(bar.locator('button[aria-expanded]')).toHaveCount(0);
+    await page.locator('.rw-preview').click({ position: { x: 20, y: 200 } });
+    await expect(bar).toBeHidden();
+  }
+});
+
+test('clicking inside the HTML document dismisses preview Find without losing the query', async ({ page }) => {
+  await open(page, 'html');
+  const bar = page.locator('.qf-preview-find');
+  const query = bar.getByRole('searchbox');
+  await button(page, '查找').click();
+  await query.fill('Original');
+  await expect(bar.locator('button[aria-expanded]')).toHaveCount(0);
+  await expect(bar.locator('output')).toHaveText('1 / 1');
+  await page.frameLocator('iframe.html-reader').locator('h1').click();
+  await expect(bar).toBeHidden();
+  await button(page, '查找').click();
+  await expect(query).toHaveValue('Original');
+  await expect(bar.locator('output')).toHaveText('1 / 1');
 });
 
 test('preview and source search share theme colors and Insert uses the primary button palette', async ({ page }) => {

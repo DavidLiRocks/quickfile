@@ -41,7 +41,6 @@ body:has(.app-shell.reader-fullscreen) .qf-preview-find { top: 48px; }
 .qf-find-bar input:focus-visible {
   outline: none;
   caret-color: var(--accent);
-  box-shadow: inset 0 -1px var(--accent);
 }
 .qf-find-bar output {
   flex: 0 1 auto;

@@ -243,6 +243,7 @@ test('find bar uses the compact shared chrome and left disclosure for replacemen
   const input = bar.getByRole('searchbox', { name: '源文查找' });
   const replacement = bar.getByRole('textbox', { name: '替换为' });
   await expect(input).toHaveAttribute('placeholder', '查找');
+  await expect(input).toHaveCSS('box-shadow', 'none');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(toggle.locator('svg')).toBeVisible();
   await expect(replacement).toBeHidden();
@@ -253,6 +254,7 @@ test('find bar uses the compact shared chrome and left disclosure for replacemen
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(replacement).toBeFocused();
+  await expect(replacement).toHaveCSS('box-shadow', 'none');
   expect((await replacement.boundingBox())!.x).toBe(start.x);
   expect(await input.boundingBox()).toEqual(start);
   await expect(bar.getByRole('button', { name: '替换', exact: true })).toHaveText('替换');
@@ -264,6 +266,46 @@ test('find bar uses the compact shared chrome and left disclosure for replacemen
   await expect(input).toHaveValue('hello');
   await toggle.click();
   await expect(replacement).toHaveValue('world');
+});
+
+test('source Find remembers inputs and match on close, and dismisses before a toolbar action', async ({ page }) => {
+  const bar = page.locator('.rw-search');
+  const input = bar.getByRole('searchbox');
+  const replacement = bar.getByRole('textbox');
+  const count = bar.locator('output');
+  await clickTool(page, '源文替换');
+  await input.fill('hello');
+  await replacement.fill('world');
+  await input.press('Enter');
+  await input.press('Enter');
+  await expect(count).toHaveText('2 / 3');
+  const selection = () => page.evaluate(() => window.workspaceTest.workspace.editor.view.state.selection.toJSON());
+  const second = await selection();
+  await input.press('Escape');
+  await expect(bar).toBeHidden();
+  await expect(page.locator('.rw-search-match')).toHaveCount(0);
+  await clickTool(page, '查找');
+  await expect(input).toHaveValue('hello');
+  await expect(count).toHaveText('2 / 3');
+  expect(await selection()).toEqual(second);
+  await bar.locator('button[aria-expanded=false]').click();
+  await expect(replacement).toHaveValue('world');
+  const wrap = page.locator('.rw-toolbar').getByRole('button', { name: '自动换行' });
+  const pressed = await wrap.getAttribute('aria-pressed');
+  await wrap.click();
+  await expect(bar).toBeHidden();
+  await expect(wrap).toHaveAttribute('aria-pressed', String(pressed !== 'true'));
+  await page.evaluate(() => window.workspaceTest.workspace.findCurrent('replace'));
+  await expect(replacement).toHaveValue('world');
+  await expect(count).toHaveText('2 / 3');
+  await input.press('Enter');
+  await expect(count).toHaveText('3 / 3');
+  await bar.getByRole('button', { name: '关闭查找' }).click();
+  await page.evaluate(() => window.workspaceTest.set('other'));
+  await clickTool(page, '源文替换');
+  await expect(input).toHaveValue('');
+  await expect(replacement).toHaveValue('');
+  await expect(count).toBeEmpty();
 });
 
 test('preview search forwards to root, replacement changes to source and readonly prevents mutation', async ({ page }) => {

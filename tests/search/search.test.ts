@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { findLiteral } from '../../src/search/literal';
 import { SEARCH_LIMITS } from '../../src/search/contracts';
+import { FindSession } from '../../src/search/find-session';
 import { createTextPreviewSearchTarget } from '../../src/search/text-target';
 import { createPdfSearchTarget } from '../../src/renderers/pdf/search';
 import { validHtmlSearchEnvelope } from '../../src/search/html-protocol';
@@ -11,6 +12,32 @@ const stamp = { documentId: 'doc', rendererGeneration: 4, bufferRevision: 9, req
 const query = (text: string, caseSensitive = false, requestId = 'search-1') => ({ text, caseSensitive, requestId });
 const signal = () => new AbortController().signal;
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { resolve, promise }; };
+
+describe('document find session', () => {
+  it('only restores a match in the original view and document version', () => {
+    const session = new FindSession();
+    session.rememberSource(stamp.bufferRevision, 0);
+    expect(session.sourceIndex(stamp.bufferRevision)).toBe(0);
+    expect(session.sourceIndex(stamp.bufferRevision + 1)).toBeUndefined();
+    expect(session.previewIndex(stamp)).toBeUndefined();
+
+    session.rememberPreview(stamp, 2);
+    expect(session.previewIndex({ ...stamp })).toBe(2);
+    expect(session.previewIndex({ ...stamp, requestId: 'new-render' })).toBeUndefined();
+    expect(session.sourceIndex(stamp.bufferRevision)).toBeUndefined();
+  });
+
+  it('keeps both inputs and match case when discarding an invalid position', () => {
+    const session = new FindSession();
+    session.text = 'abc';
+    session.replacement = 'xyz';
+    session.caseSensitive = true;
+    session.rememberSource(1, 2);
+    session.clearPosition();
+    expect(session.sourceIndex(1)).toBeUndefined();
+    expect(session).toMatchObject({ text: 'abc', replacement: 'xyz', caseSensitive: true });
+  });
+});
 
 describe('literal preview search', () => {
   it('treats regex metacharacters literally and preserves case-insensitive Unicode UTF-16 offsets', async () => {

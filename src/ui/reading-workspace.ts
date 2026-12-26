@@ -14,6 +14,7 @@ import { isNative } from '../native/client';
 import { ViewMenu, type DocumentViewCommand } from './view-menu';
 import type { EditorAction, EditorMenu } from './editor-menu';
 import type { PdfCommand, PdfPreviewStatus } from '../search/contracts';
+import { FindSession } from '../search/find-session';
 import { copyRenderedText, copyText, markdownClipboard } from './clipboard';
 import { icon, type IconName } from './icons';
 import type { FormatterClient } from '../formatters/client';
@@ -128,6 +129,7 @@ export class ReadingWorkspace {
   private readonly settings: SettingsService;
   private splitPreview?: SplitPreference;
   private readonly search: LazySourceSearch;
+  private findSession = new FindSession();
   private readonly observer: ResizeObserver;
   private readonly cleanup: (() => void)[] = [];
   private readonly formatter: Pick<FormatterClient, 'format'>;
@@ -184,7 +186,7 @@ export class ReadingWorkspace {
       const documentId = this.editor.documentId; if (documentId) options.onEdit?.(result, documentId);
       if (!result.accepted) this.showFeedback(this.reason(result.reason));
     });
-    this.search = new LazySourceSearch({ parent: this.node, host: this.editor, buffers: options.buffers, feedback: message => this.showFeedback(message),
+    this.search = new LazySourceSearch({ parent: this.node, host: this.editor, buffers: options.buffers, session: () => this.findSession, feedback: message => this.showFeedback(message),
       currentContext: () => !this.disposed && this.text && !this.composing ? `${this.entry!.id}:${this.textView()!.mode}` : undefined });
     for (const mode of ['source', 'split', 'preview'] as const) {
       const button = iconButton(mode, uiText(`mode.${mode}`), () => this.changeView({ mode })); button.setAttribute('aria-pressed', 'false'); this.modeButtons.set(mode, button); this.modeGroup.append(button);
@@ -259,7 +261,10 @@ export class ReadingWorkspace {
     const changing = entry?.id !== this.entry?.id || !!emptyState !== this.unavailable;
     if (this.popupKind === 'history') this.closePopup(false);
     if (changing || viewChanged) { this.closeLayers(false); this.splitter.cancelDrag(); this.cancelFormat(); this.generation++; }
-    if (changing) this.cancelSourceRestore?.();
+    if (changing) {
+      this.cancelSourceRestore?.();
+      this.findSession = new FindSession();
+    }
     if (changing) { this.status = null; this.previewStatus.hidden = true; this.feedback.hidden = true; }
     const firstMount = nextText && !this.editor.mounted && (entry.viewState as TextView).mode !== 'preview';
     if (nextText && (this.editor.mounted || firstMount)) {
@@ -771,6 +776,7 @@ export class ReadingWorkspace {
     // Focus inside an opaque HTML iframe appears as window blur in its parent.
     queueMicrotask(() => {
       if (!this.disposed && this.preview.contains(document.activeElement)) {
+        if (this.search.isOpen) this.search.close(false);
         if (this.popupTrigger?.classList.contains('outline-levels')) this.closeChoices(this.popupTrigger);
         this.body.dataset.focusPane = 'preview';
       }
@@ -906,6 +912,7 @@ export class ReadingWorkspace {
       if (this.searchMenu === state) this.searchMenu = undefined;
     });
   }
+  get previewFindSession(): FindSession { return this.findSession; }
   findCurrent(command: SearchCommand = 'find'): void {
     if (this.searchBlocked(command)) return;
     if (command === 'find' && this.findInPreview) {
@@ -1069,7 +1076,7 @@ export class ReadingWorkspace {
   private readonly outside = (event: PointerEvent) => {
     const target = event.target as Node | null; if (!target) return;
     if (!this.popup.hidden && !this.popup.contains(target) && !this.popupTrigger?.contains(target)) this.closePopup(false);
-    if (this.search.isOpen && !this.search.contains(target) && !this.inToolbar(target)) this.search.close(false);
+    if (this.search.isOpen && !this.search.contains(target) && !this.toolButtons.find.contains(target)) this.search.close(false);
   };
   private readonly resize = () => this.reposition();
   private readonly menuKey = (event: KeyboardEvent) => {
