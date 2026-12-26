@@ -91,6 +91,7 @@ try {
     '[features]', 'native-test = []', '[dependencies]',
     'serde = { version = "=1.0.229", features = ["derive"] }', 'serde_json = "1"', 'uuid = { version = "=1.29.3", features = ["v4"] }',
     'cap-std = "=4.0.3"', 'cap-fs-ext = "=4.0.3"', 'sha2 = "=0.10.9"', 'libc = "=0.2.191"', 'percent-encoding = "=2.3.2"', 'url = "=2.5.9"',
+    'snapshot-sha2 = { package = "sha2", version = "=0.11.3" }',
     'notify = { version = "=9.0.0", default-features = false, features = ["macos_fsevent"] }', '',
   ].join('\n'));
   await writeFile(path.join(temp, 'src/lib.rs'), '#![allow(dead_code)]\n' + [
