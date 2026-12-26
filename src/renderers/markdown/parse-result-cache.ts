@@ -24,24 +24,25 @@ export function parseResultKey(snapshot: TextSnapshot): ParseResultKey | undefin
 }
 /** Deterministic retained-payload charge, not a measurement of VM heap bytes. */
 export function chargedBytes(value: unknown): number {
-  const path = new Set<object>();
+  // Only the bounded ancestor path detects cycles. Shared siblings are charged separately.
+  const path: object[] = [];
   const visit = (item: unknown, depth: number): number => {
     if (depth > 64) throw new Error('PARSE_CACHE_DEPTH');
     if (item === null) return 8;
     if (typeof item === 'string') return 2 * item.length;
     if (typeof item === 'number') { if (!Number.isFinite(item)) throw new Error('PARSE_CACHE_NUMBER'); return 8; }
     if (typeof item === 'boolean') return 8;
-    if (typeof item !== 'object' || path.has(item)) throw new Error('PARSE_CACHE_NON_PLAIN');
+    if (typeof item !== 'object' || path.includes(item)) throw new Error('PARSE_CACHE_NON_PLAIN');
     const array = Array.isArray(item), prototype = Object.getPrototypeOf(item);
     if (!array && prototype !== Object.prototype && prototype !== null) throw new Error('PARSE_CACHE_NON_PLAIN');
-    path.add(item); let total = 64;
+    path.push(item); let total = 64;
     if (array) { for (const child of item) total += 8 + visit(child, depth + 1); }
     else {
       for (const name in item) {
         if (Object.hasOwn(item, name)) total += 2 * name.length + 8 + visit((item as Record<string, unknown>)[name], depth + 1);
       }
     }
-    path.delete(item);
+    path.pop();
     if (!Number.isSafeInteger(total)) throw new Error('PARSE_CACHE_CHARGE_OVERFLOW');
     return total;
   };

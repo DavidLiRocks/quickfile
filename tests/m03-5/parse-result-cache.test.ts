@@ -172,6 +172,17 @@ describe('production bounded pure Markdown parse cache', () => {
     expect(owned.outline[0].target).toMatchObject({ sourceLine: 0 }); expect(owned.outline[0].children[0].label).toBe('N'); expect(owned.diagrams[0].source).toBe('graph TD;A-->B');
     const transferred = parsed(); expect(canonicalParsed(transferred, true)).toBe(transferred); expect(Object.isFrozen(transferred)).toBe(true);
   });
+  it('charges each shared branch but rejects ancestor cycles and excessive depth', () => {
+    const shared = Object.freeze({ label: 'shared', lines: [1, 2] });
+    expect(chargedBytes([shared, shared])).toBe(chargedBytes([]) + 2 * (8 + chargedBytes(shared)));
+    const ancestor: unknown[] = [shared];
+    ancestor.push({ nested: [shared, ancestor] });
+    expect(() => chargedBytes(ancestor)).toThrow(/PARSE_CACHE_NON_PLAIN/);
+    let nested: unknown = {};
+    for (let i = 0; i < 64; i++) nested = [nested];
+    expect(chargedBytes(nested)).toBe(64 + 64 * (64 + 8));
+    expect(() => chargedBytes([nested])).toThrow(/PARSE_CACHE_DEPTH/);
+  });
   it('nonplain/cyclic graphs are refused, not retained or silently undercharged', () => {
     expect(() => chargedBytes({ lease: new Map() })).toThrow(/NON_PLAIN/); const cycle: { self?: object } = {}; cycle.self = cycle; expect(() => chargedBytes(cycle)).toThrow(/NON_PLAIN/);
     const value = parsed() as any; value.extra = cycle; const cache = new MarkdownParseResultCache(); expect(cache.admit(key(), 'x', value, signal())).toBe(false); expect(cache.retainedCharge).toBe(0);
