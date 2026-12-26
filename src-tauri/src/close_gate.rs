@@ -30,6 +30,7 @@ pub struct CloseGate {
 #[derive(Default)]
 struct CloseRequests {
     pending: Option<PendingClose>,
+    startup_checked: bool,
     cancelled: VecDeque<(String, &'static str)>,
     completed: Option<String>,
     finder_generation: u64,
@@ -107,6 +108,16 @@ impl CloseRequests {
 }
 
 impl CloseGate {
+    fn startup_request(&self) -> Option<String> {
+        let mut requests = self.requests.lock().ok()?;
+        if requests.startup_checked {
+            return None;
+        }
+        requests.startup_checked = true;
+        let pending = requests.pending.as_ref()?;
+        (!pending.restart && pending.installing.is_none()).then(|| pending.id.clone())
+    }
+
     fn request(&self, intent: Option<InstallIntent>) -> Result<String, &'static str> {
         let mut requests = self.requests.lock().map_err(|_| "INTERNAL")?;
         if self.allowed.load(Ordering::SeqCst) {
@@ -457,11 +468,19 @@ fn launch_after_exit(
     Ok((child, pipe))
 }
 
-pub fn request_close(app: &AppHandle) {
+pub fn request_close<R: tauri::Runtime>(app: &AppHandle<R>) {
     let intent = app
         .try_state::<updater::Service>()
         .and_then(|updates| updates.close_intent());
     if let Ok(id) = app.state::<CloseGate>().request(intent) {
+        let _ = app.emit_to("main", "quickfile:close-requested", id);
+    }
+}
+
+// Tauri accepts emits with no listeners. Only repeat an outstanding ordinary
+// quit, without opening a new gate or changing the original update intent.
+pub fn replay_startup_close<R: tauri::Runtime>(app: &AppHandle<R>) {
+    if let Some(id) = app.state::<CloseGate>().startup_request() {
         let _ = app.emit_to("main", "quickfile:close-requested", id);
     }
 }

@@ -1359,11 +1359,6 @@ export class AppController {
       await this.closeWait(this.committedCloseCleanup(), 'close-committed-cleanup');
       if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
       await this.nativeCloseIntent(requestId, true);
-      if (this.currentClose(requestId, epoch) && !this.closeCancelRequested) {
-        this.closeCommitFence?.publish?.();
-        await this.external?.dispose();
-        await this.closeWait(this.host.dispose(), 'close-dispose');
-      }
     } catch (cause) {
       if (!this.currentClose(requestId, epoch)) return;
       const error = normalizeError(cause, 'close-window');
@@ -1374,24 +1369,37 @@ export class AppController {
       }
       this.shell.showError(error);
       this.showCloseFailure(requestId);
+      return;
+    }
+    if (!this.currentClose(requestId, epoch) || this.closeCancelRequested) return;
+    // Native has committed exit. Final baseline disposal cannot reopen a
+    // recovery prompt for a request that no longer accepts cancellation.
+    try {
+      this.closeCommitFence?.publish?.();
+      await this.external?.dispose();
+      await this.closeWait(this.host.dispose(), 'close-dispose');
+    } catch (cause) {
+      if (this.currentClose(requestId, epoch)) this.shell.showError(normalizeError(cause, 'close-dispose'));
     }
   }
   private showCloseFailure(requestId: string): void {
+    // Each recovery action belongs to this prompt. A queued second click must
+    // neither restart a running deadline nor act on a newer native request.
+    const epoch = this.closeEpoch;
     const message = this.closeCancelConfirmed
       ? messageRef('exit.cancelConfirmed')
       : messageRef('exit.uncertain');
     const cancel = () => {
-      const current = this.closeRequestId ?? requestId;
-      void this.cancelEditingClose(current);
+      if (this.currentClose(requestId, epoch)) void this.cancelEditingClose(requestId);
     };
     this.shell.showExit(message, [
       { label: this.closeCancelRequested ? (this.closeCancelConfirmed ? messageRef('exit.retryResume') : messageRef('exit.retryCancel')) : this.closeCommitted ? messageRef('exit.retryClose') : messageRef('exit.retrySave'), action: () => {
-        const current = this.closeRequestId ?? requestId;
-        if (this.closeCancelRequested) cancel();
+        if (!this.currentClose(requestId, epoch)) return;
+        if (this.closeCancelRequested) void this.cancelEditingClose(requestId);
         else if (this.closeCommitted) {
           this.shell.showExit(messageRef('exit.checking'), []);
-          void this.finishEditingClose(current);
-        } else { this.closing = false; void this.requestEditingClose(current); }
+          void this.finishEditingClose(requestId);
+        } else { this.closing = false; void this.requestEditingClose(requestId); }
       } },
       { label: messageRef('exit.cancel'), action: cancel },
     ]);
@@ -1401,11 +1409,15 @@ export class AppController {
     const epoch = ++this.closeEpoch;
     this.closeCancelRequested = true;
     this.closeFreeze ??= this.editing!.session.buffers.freezeMutations();
-    this.shell.setClosing(true); this.shell.showExit(messageRef('exit.cancelling'), []);
+    this.shell.setClosing(true);
+    this.shell.showExit(messageRef(this.closeCancelConfirmed ? 'exit.waitCleanup' : 'exit.cancelling'), []);
     try {
-      await this.nativeCloseIntent(requestId, false);
-      if (!this.currentClose(requestId, epoch)) return;
-      this.closeCancelConfirmed = true;
+      // A lost ACK needs another cancel. Once confirmed, only workspace recovery can still be pending.
+      if (!this.closeCancelConfirmed) {
+        await this.nativeCloseIntent(requestId, false);
+        if (!this.currentClose(requestId, epoch)) return;
+        this.closeCancelConfirmed = true;
+      }
       // Drain workspace-producing operations and the latest reader/clear before rebuilding.
       await this.waitCancelledWorkspace(requestId, epoch);
       if (!this.currentClose(requestId, epoch)) return;

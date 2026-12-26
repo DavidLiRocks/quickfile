@@ -329,7 +329,11 @@ async fn read_resource_bytes(
 }
 
 #[tauri::command]
-async fn restore_session(app: tauri::AppHandle) -> Result<RestoreResult, ReaderError> {
+async fn restore_session<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<RestoreResult, ReaderError> {
+    // The main controller awaits its close listener before requesting restore.
+    // Deliver an early quit even if reading the session stalls or fails.
+    #[cfg(target_os = "macos")]
+    close_gate::replay_startup_close(&app);
     let stamp=broker::bulk_open::IntentStamp::capture(broker::bulk_open::Origin::Session);
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<SessionStore>().restore_bulk(&app.state::<Broker>(),&app.state::<broker::bulk_open::BulkOpenRuntime>().service,stamp)

@@ -4,9 +4,38 @@ import { DocumentStore } from '../../src/app/document-store';
 import { defaultLayout } from '../../src/domain/document';
 import { sessionContent } from '../../src/session/snapshot';
 import { readerError } from '../../src/domain/errors';
-import { register, registration } from './helpers';
+import { deferred, register, registration, ticks } from './helpers';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('awaits close listener registration before native restore replays a startup quit', async () => {
+  const listening = deferred<() => void>();
+  let receive: (id: string) => void;
+  const requestClose = vi.fn(async () => {});
+  const client = {
+    onDrop: async () => () => {}, onCommand: async () => () => {},
+    onClose: async (handler: typeof receive) => {
+      const unlisten = await listening.promise;
+      receive = handler;
+      return unlisten;
+    },
+    restoreSession: vi.fn(async () => {
+      receive('early-quit');
+      throw new Error('Session unavailable');
+    }),
+  };
+  const shell = { showError: vi.fn(), showNotice: vi.fn() };
+  const app: AppController = Object.assign(Object.create(AppController.prototype), {
+    client, shell, options: {}, cleanups: [], requestClose,
+  });
+  const startup = app.initialize();
+  await ticks();
+  expect(client.restoreSession).not.toHaveBeenCalled();
+  listening.resolve(() => {});
+  await startup;
+  expect(requestClose).toHaveBeenCalledExactlyOnceWith('early-quit');
+  expect(shell.showError).toHaveBeenCalledOnce();
+});
 
 it.each([0, 12])('leaves the native placement intact for fresh and saved sessions (revision %i)', async revision => {
   vi.stubGlobal('window', { innerWidth: 1180, innerHeight: 768 });

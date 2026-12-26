@@ -11,6 +11,91 @@ use std::{path::PathBuf, sync::mpsc};
 use uuid::Uuid;
 
 #[test]
+fn startup_quit_before_listen_reaches_the_same_gate_once() {
+    use crate::broker::{bulk_open::BulkOpenRuntime, Broker};
+    use crate::session::SessionStore;
+    use tauri::{Listener, Manager};
+
+    let app = tauri::test::mock_app();
+    let directory = tempfile::tempdir().unwrap();
+    let broker = Broker::with_salt(vec![42; 32]);
+    app.manage(BulkOpenRuntime::new(std::sync::Arc::new(broker.clone())).unwrap());
+    app.manage(broker);
+    app.manage(SessionStore::new(directory.path().to_owned()));
+    app.manage(CloseGate::default());
+    let gate = app.state::<CloseGate>();
+    let id = gate.request(None).unwrap();
+    super::request_close(app.handle());
+
+    let (tx, rx) = mpsc::channel();
+    app.listen_any("quickfile:close-requested", move |event| {
+        tx.send(serde_json::from_str::<String>(event.payload()).unwrap())
+            .unwrap();
+    });
+    assert!(rx.try_recv().is_err());
+    tauri::async_runtime::block_on(crate::restore_session(app.handle().clone())).unwrap();
+    assert_eq!(rx.try_recv().unwrap(), id);
+    super::replay_startup_close(app.handle());
+    assert!(rx.try_recv().is_err());
+    assert!(!gate.allowed.load(Ordering::SeqCst));
+
+    gate.finish(&id, false, false, false).unwrap();
+    super::request_close(app.handle());
+    let next = rx.try_recv().unwrap();
+    assert_ne!(id, next);
+    assert!(matches!(
+        gate.finish(&id, true, false, false),
+        Err("TOKEN_EXPIRED")
+    ));
+    assert!(!gate.allowed.load(Ordering::SeqCst));
+    assert!(matches!(
+        gate.finish(&next, true, false, false),
+        Ok(Finish::Exit)
+    ));
+}
+
+#[test]
+fn startup_check_never_opens_or_revives_a_gate() {
+    let gate = CloseGate::default();
+    assert_eq!(gate.startup_request(), None);
+    assert!(gate.requests.lock().unwrap().pending.is_none());
+    gate.request(None).unwrap();
+    assert_eq!(gate.startup_request(), None);
+
+    for exit in [false, true] {
+        let gate = CloseGate::default();
+        let id = gate.request(None).unwrap();
+        gate.finish(&id, exit, false, false).unwrap();
+        assert_eq!(gate.startup_request(), None);
+        assert_eq!(gate.allowed.load(Ordering::SeqCst), exit);
+    }
+}
+
+#[test]
+fn startup_replay_preserves_automatic_intent_and_skips_installations_and_restarts() {
+    let update = intent("candidate", "download");
+    let gate = CloseGate::default();
+    let id = gate.request(Some(update.clone())).unwrap();
+    assert_eq!(gate.startup_request().as_ref(), Some(&id));
+    assert!(
+        matches!(gate.finish(&id, true, true, false), Ok(Finish::Install(bound, _, _)) if bound == update)
+    );
+
+    let gate = CloseGate::default();
+    let id = gate.request(Some(update.clone())).unwrap();
+    assert!(matches!(
+        gate.finish(&id, true, true, false),
+        Ok(Finish::Install(..))
+    ));
+    assert_eq!(gate.startup_request(), None);
+
+    let gate = CloseGate::default();
+    gate.restart("candidate", "download", Uuid::new_v4(), Some(update))
+        .unwrap();
+    assert_eq!(gate.startup_request(), None);
+}
+
+#[test]
 fn lost_cancel_ack_can_be_retried_without_reopening_or_allowing_exit() {
     let gate = CloseGate::default();
     let request_id = gate.request(None).unwrap();

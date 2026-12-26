@@ -495,16 +495,52 @@ test('real preview find and PDF tools use committed capabilities through the laz
   expect(await page.locator('.qf-pdf-controls').isVisible()).toBe(false);
 });
 
-test('failed native finish keeps the closing gate until explicit cancellation and rebuilds the authorized disk buffer', async ({ page }) => {
-  await open(page); await append(page, ' DISCARD');
-  await page.evaluate(() => { window.productTest.failFinish(true); void window.productTest.app().requestClose('finish-failure'); });
+test('failed native finish keeps the closing gate and canceling preserves the draft', async ({ page }) => {
+  await open(page); const original = await buffer(page);
+  const disk = await page.evaluate(() => window.productTest.disk('md'));
+  await append(page, ' DRAFT'); const before = await buffer(page);
+  await page.evaluate(() => { window.productTest.failFinish(true); window.productTest.nativeClose('finish-failure'); });
   await page.getByRole('button', { name: '放弃修改', exact: true }).click();
   await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([{ id: 'finish-failure', exit: true }]);
+  expect(await page.evaluate(() => window.productTest.closeGate())).toMatchObject({ pending: 'finish-failure', allowed: false });
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await buffer(page)).toEqual(before);
   await page.evaluate(() => window.productTest.failFinish(false));
   await page.getByRole('button', { name: '取消退出', exact: true }).click();
-  await expect(source(page)).toContainText('Original'); await expect(source(page)).not.toContainText('DISCARD');
+  await expect(page.locator('.exit-panel')).toBeHidden();
+  await expect(source(page)).toContainText('Original');
+  await expect(source(page)).toContainText('DRAFT');
+  expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.closeGate())).toMatchObject({ pending: null, canceled: ['finish-failure'], allowed: false });
+  expect(await page.evaluate(() => window.productTest.counts())).toMatchObject({ textReads: 1, baselineReleaseCalls: 0, finish: [false] });
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
+  await source(page).click(); await page.evaluate(() => window.productTest.command('undo'));
+  await expect.poll(() => buffer(page)).toMatchObject({ text: original.text, dirty: false, baseVersion: original.baseVersion });
+  await append(page, ' EDITABLE'); const next = await buffer(page);
+  expect(next.text).toContain('EDITABLE');
+
+  // A new request needs a fresh grant. Even that grant must wait for native acceptance.
+  await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdNativeCommit(true); window.productTest.nativeClose('finish-again'); });
+  await expect(page.getByRole('dialog')).toContainText('md.md');
+  await page.getByRole('button', { name: '放弃修改', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.productTest.closeGate())).toMatchObject({ pending: 'finish-again', held: 1, allowed: false });
+  expect(await buffer(page)).toEqual(next);
+  expect(await page.evaluate(base => window.productTest.hasBaseline(base), next.baseVersion)).toBe(true);
+  await page.evaluate(() => { window.productTest.holdBaselineRelease(true); window.productTest.releaseNativeCommits(); });
+  await expect.poll(() => page.evaluate(() => window.productTest.app().editing!.session.buffers.list())).toEqual([]);
+  expect(await page.evaluate(() => window.productTest.closeGate())).toMatchObject({ pending: null, allowed: true });
+  expect(await page.evaluate(() => window.productTest.counts())).toMatchObject({ finish: [false, true], baselineReleaseCalls: 1, commits: 0 });
+  await page.clock.runFor(6100);
+  await expect(page.locator('.exit-panel')).toContainText('正在关闭');
+  await expect(page.locator('.exit-actions button')).toHaveCount(0);
+  await page.evaluate(() => window.productTest.holdBaselineRelease(false));
+  await expect.poll(() => page.evaluate(base => window.productTest.hasBaseline(base), next.baseVersion)).toBe(false);
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([
+    { id: 'finish-failure', exit: true }, { id: 'finish-failure', exit: false }, { id: 'finish-again', exit: true },
+  ]);
+  expect(await page.evaluate(() => window.productTest.disk('md'))).toEqual(disk);
 });
 
 test('editing and saving respect manual order until a system open returns to the draft', async ({ page }) => {
@@ -612,6 +648,9 @@ test('cancel ACK loss retries the same idempotent native cancellation before res
   expect(await page.evaluate(() => window.productTest.closeGate()!.pending)).toBeNull();
   await page.getByRole('button', { name: '取消退出', exact: true }).click();
   await expect(page.locator('.exit-panel')).toBeHidden(); expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([
+    { id: 'cancel-ack-loss', exit: false }, { id: 'cancel-ack-loss', exit: false },
+  ]);
   await append(page, ' EDITABLE'); expect((await buffer(page)).text).toContain('EDITABLE');
 });
 
@@ -699,10 +738,25 @@ test('reload can end an unconfirmed save after explicit discard', async ({ page 
 });
 
 test('PRODUCT-004: post-commit baseline release has a bounded retry state and late cleanup cannot exit after cancellation', async ({ page }) => {
-  await open(page); const oldBaseline = (await buffer(page)).baseVersion; await page.clock.install();
-  await page.evaluate(() => { window.productTest.holdBaselineRelease(true); window.productTest.nativeClose('release-no-reply'); });
+  await open(page); const current = await buffer(page);
+  // Keep a real, unadopted read alive until after precommit. The active baseline
+  // belongs to the frozen buffer until native quit succeeds.
+  const prepared = await page.evaluateHandle(() =>
+    window.productTest.app().editing!.session.prepareReload('md', window.productTest.snapshot().generation + 1));
+  const oldBaseline = await prepared.evaluate(input => input.baseVersion);
+  expect(oldBaseline).not.toBe(current.baseVersion);
+  await page.clock.install();
+  await page.evaluate(() => { window.productTest.holdReaderClear(true); window.productTest.nativeClose('release-no-reply'); });
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  await prepared.evaluate(input => {
+    window.productTest.holdBaselineRelease(true);
+    window.productTest.app().editing!.session.releasePrepared(input);
+    window.productTest.holdReaderClear(false);
+  });
+  await prepared.dispose();
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().ownershipFlushCalls)).toBe(2);
   await expect.poll(() => page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(1);
-  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.list())).toEqual([]);
+  expect(await buffer(page)).toEqual(current);
   await page.clock.runFor(6100);
   await expect(page.getByRole('button', { name: '重试关闭', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
@@ -714,6 +768,7 @@ test('PRODUCT-004: post-commit baseline release has a bounded retry state and la
   await page.getByRole('button', { name: '取消退出', exact: true }).click();
   await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
   const restored = await buffer(page); expect(restored.baseVersion).not.toBe(oldBaseline);
+  expect(restored).toEqual(current);
   expect(await page.evaluate(base => window.productTest.hasBaseline(base), oldBaseline)).toBe(true);
   await append(page, ' RESTORED'); const draft = await buffer(page);
   await page.evaluate(() => window.productTest.holdBaselineRelease(false));
@@ -722,18 +777,31 @@ test('PRODUCT-004: post-commit baseline release has a bounded retry state and la
   expect(await buffer(page)).toEqual(draft);
   expect(await page.evaluate(base => window.productTest.hasBaseline(base), restored.baseVersion)).toBe(true);
   expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([{ id: 'release-no-reply', exit: false }]);
   expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
 });
 
 test('PRODUCT-004: a subsequent close still waits for an old unresolved baseline release after confirmed cancellation', async ({ page }) => {
-  await open(page); await page.clock.install();
-  await page.evaluate(() => { window.productTest.holdBaselineRelease(true); window.productTest.nativeClose('old-release'); });
+  await open(page); const oldBaseline = (await buffer(page)).baseVersion;
+  await page.evaluate(() => {
+    window.productTest.holdBaselineRelease(true);
+    window.productTest.update('md', '# Original revised on disk');
+    return window.productTest.app().reload();
+  });
+  await expect(source(page)).toContainText('Original revised on disk');
+  await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
   await expect.poll(() => page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(1);
+  const current = await buffer(page); expect(current.baseVersion).not.toBe(oldBaseline);
+  await page.clock.install();
+  await page.evaluate(() => window.productTest.nativeClose('old-release'));
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().ownershipFlushCalls)).toBe(1);
   await page.clock.runFor(6100); await page.getByRole('button', { name: '取消退出', exact: true }).click();
   await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
-  const restored = await buffer(page);
+  const restored = await buffer(page); expect(restored).toEqual(current);
+  expect(await page.evaluate(base => window.productTest.hasBaseline(base), oldBaseline)).toBe(true);
   await page.evaluate(() => window.productTest.nativeClose('retry-still-unresolved'));
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().ownershipFlushCalls)).toBe(2);
   await page.clock.runFor(6100);
   await expect(page.getByRole('button', { name: '重试保存', exact: true })).toBeVisible();
   expect(await buffer(page)).toEqual(restored);
@@ -742,34 +810,72 @@ test('PRODUCT-004: a subsequent close still waits for an old unresolved baseline
   await page.getByRole('button', { name: '取消退出', exact: true }).click();
   await expect(page.locator('.exit-panel')).toBeHidden();
   await page.evaluate(() => window.productTest.holdBaselineRelease(false));
+  await expect.poll(() => page.evaluate(base => window.productTest.hasBaseline(base), oldBaseline)).toBe(false);
+  await page.clock.runFor(10000);
+  expect(await page.evaluate(base => window.productTest.hasBaseline(base), current.baseVersion)).toBe(true);
+  expect(await buffer(page)).toEqual(current);
+  expect(await page.evaluate(() => window.productTest.counts())).toMatchObject({ finish: [false, false], baselineReleaseCalls: 1, readerClearCalls: 0 });
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([
+    { id: 'old-release', exit: false }, { id: 'retry-still-unresolved', exit: false },
+  ]);
   expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
 });
 
 for (const boundary of ['reader-clear', 'resource-close'] as const) test(`PRODUCT-004: ${boundary} no reply keeps cancellation frozen until the same clear finishes`, async ({ page }) => {
-  await open(page); const oldResources = await page.evaluate(() => window.productTest.resourceTokens()); await page.clock.install();
+  await open(page); const before = await buffer(page);
+  const oldResources = await page.evaluate(() => window.productTest.resourceTokens());
+  expect(oldResources).toHaveLength(1);
+  await page.clock.install();
   await page.evaluate(boundary => {
     if (boundary === 'reader-clear') window.productTest.holdReaderClear(true); else window.productTest.holdResourceClose(true);
     window.productTest.nativeClose('host-clear-no-reply');
   }, boundary);
   await expect.poll(() => page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  if (boundary === 'resource-close') await expect.poll(() => page.evaluate(() => window.productTest.counts().resourceCloseCalls)).toBe(1);
   await page.clock.runFor(6100);
   await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([]);
   await page.getByRole('button', { name: '取消退出', exact: true }).click(); await page.clock.runFor(6100);
   await expect(page.getByRole('button', { name: '重试恢复', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
-  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.list())).toEqual([]);
+  expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.resourceTokens())).toEqual(oldResources);
+  expect(await page.evaluate(() => window.productTest.closeGate())).toMatchObject({ pending: null, canceled: ['host-clear-no-reply'], allowed: false });
   expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  // Retry while cleanup is still held. A queued click from the previous
+  // prompt must not start another wait or extend the six-second deadline.
+  const retry = page.getByRole('button', { name: '重试恢复', exact: true });
+  const stale = await page.getByRole('button', { name: boundary === 'reader-clear' ? '重试恢复' : '取消退出', exact: true }).elementHandle();
+  await retry.click();
+  const panel = page.locator('.exit-panel');
+  await expect(panel).toContainText('已取消退出，正在准备恢复编辑');
+  await expect(panel.getByRole('button')).toHaveCount(0);
+  await page.clock.runFor(3000);
+  await stale.evaluate(button => (button as HTMLButtonElement).click());
+  await stale.dispose();
+  await page.clock.runFor(3100);
+  expect(await retry.isVisible()).toBe(true);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
   await page.evaluate(boundary => { if (boundary === 'reader-clear') window.productTest.holdReaderClear(false); else window.productTest.holdResourceClose(false); }, boundary);
   await expect.poll(() => page.evaluate(() => window.productTest.counts().resourcesClosed)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.resourceTokens())).toEqual([]);
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
-  await page.getByRole('button', { name: '重试恢复', exact: true }).click();
+  await page.evaluate(() => window.productTest.failFinish(true));
+  await retry.click();
   await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Original');
+  expect(await buffer(page)).toEqual(before);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(false);
   await append(page, ' CURRENT'); const current = await buffer(page);
+  expect(current.text).toContain('CURRENT');
   await page.clock.runFor(10000); expect(await buffer(page)).toEqual(current);
-  expect(await page.evaluate(() => window.productTest.counts().readerClearCalls)).toBe(1);
+  expect(await page.evaluate(() => window.productTest.counts())).toMatchObject({
+    readerClearCalls: 1, resourceCloseCalls: 1, resourcesOpened: 2, textReads: 1, baselineReleaseCalls: 0,
+  });
+  expect(await page.evaluate(() => window.productTest.resourceTokens())).toHaveLength(1);
   expect(await page.evaluate(() => window.productTest.resourceTokens())).not.toEqual(oldResources);
   expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([{ id: 'host-clear-no-reply', exit: false }]);
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
 });
 
 test('PRODUCT-004: hung initial reader preparation has recovery and cannot close after the old read arrives', async ({ page }) => {
@@ -779,6 +885,7 @@ test('PRODUCT-004: hung initial reader preparation has recovery and cannot close
   expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.has('other'))).toBe(false);
   await page.evaluate(() => { window.productTest.holdRead('other'); void window.productTest.app().activate('other'); });
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().activeDocumentId)).toBe('other');
+  await expect.poll(() => page.evaluate(() => window.productTest.counts().textReads)).toBe(2);
   await page.evaluate(() => window.productTest.nativeClose('reader-preparation'));
   await page.clock.runFor(6100);
   await expect(page.getByRole('button', { name: '取消退出', exact: true })).toBeVisible();
@@ -788,10 +895,25 @@ test('PRODUCT-004: hung initial reader preparation has recovery and cannot close
   expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
   await page.evaluate(() => window.productTest.holdRead(null));
   await expect.poll(() => page.evaluate(() => window.productTest.snapshot().pending)).toBeNull();
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.mutationsFrozen)).toBe(true);
+  expect(await page.evaluate(() => window.productTest.app().editing!.session.buffers.has('other'))).toBe(false);
+  expect(await page.evaluate(() => window.productTest.counts().baselineReleaseCalls)).toBe(1);
+  await page.evaluate(() => { window.productTest.update('other', '# Other\n\nSecond document. Fresh after cancellation.\n'); });
   await page.getByRole('button', { name: '重试恢复', exact: true }).click();
-  await expect(page.locator('.exit-panel')).toBeHidden(); await expect(source(page)).toContainText('Second document');
+  await expect(page.locator('.exit-panel')).toBeHidden();
+  await expect(page.locator('.qf-md-preview-content')).toContainText('Second document. Fresh after cancellation.');
+  await expect(page.locator('.rw-modes').getByRole('button', { name: '预览', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.rw-modes').getByRole('button', { name: '双栏', exact: true }).click();
+  await expect(source(page)).toContainText('Second document');
+  await append(page, ' RESUMED');
+  await page.clock.runFor(10000);
+  expect((await buffer(page, 'other')).text).toContain('RESUMED');
+  await page.evaluate(() => window.productTest.app().activate('md'));
+  await expect(source(page)).toContainText('RETAIN');
   expect(await buffer(page)).toEqual(original);
   expect(await page.evaluate(() => window.productTest.counts().finish)).toEqual([false]);
+  expect(await page.evaluate(() => window.productTest.finishAttempts())).toEqual([{ id: 'reader-preparation', exit: false }]);
+  expect(await page.evaluate(() => window.productTest.closeGate()!.allowed)).toBe(false);
 });
 
 test('PRODUCT-004: a hung registration operation has bounded recovery and cannot resume an old close after transfer ACK', async ({ page }) => {
