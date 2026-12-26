@@ -1,7 +1,7 @@
 import type { ResourceAuthority } from '../contracts';
 import type { DiagramPlaceholder, MarkdownParseService } from './model';
 import type { I18nService } from '../../i18n/service';
-import type { MarkdownParseResultCache } from './parse-result-cache';
+import type { DiagramOutputs, MarkdownParseResultCache } from './parse-result-cache';
 
 export interface MarkdownImageLease {
   /** Blob minted from locally authorized, validated bytes. Raw document URLs are rejected. */
@@ -32,6 +32,7 @@ export interface MarkdownDiagramService {
   /** M3 owns scheduling/engines, cleanup, and output sanitizing. M2 only owns the slot. */
   attach(placeholder: DiagramPlaceholder, element: HTMLElement, context: Readonly<{
     documentId: string; generation: number; signal: AbortSignal;
+    outputs?: DiagramOutputs;
     layoutChanged(): void;
     /** Call before attaching decoded output. Replaces this slot's previous reservation. */
     reserveDecodedNodes(count: number): boolean;

@@ -279,7 +279,11 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
       validateInput(block.placeholder.source);
       const key = await diagramCacheKey(engine, block.placeholder.source, theme);
       if (!current()) return;
-      let value = this.cache.get(key); const cacheHit = !!value;
+      // Only the built-in Mermaid path can reuse a previous visit's cleaned SVG.
+      // Every visit still owns its node reservation, Blob URL and image decode.
+      const outputs = engine === 'mermaid' && !this.options.createFrameEngine && this.options.cacheBytes === undefined
+        ? block.context.outputs : undefined;
+      let value = this.cache.get(key) ?? outputs?.get(key); const cacheHit = !!value;
       let output: DiagramOutput | undefined;
       if (!value) {
         output = engine === 'dot'
@@ -314,6 +318,7 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
       this.state(block, 'ready', 'diagram.ready', { cacheHit, svgNodes: value.nodes, parseMs: output?.parseMs, layoutMs: output?.layoutMs });
       // Host callbacks during state/layout notification may synchronously dispose,
       // cancel or switch generation. Recheck after those callbacks, at commit.
+      if (!cacheHit && outputs && current() && this.isCommitted(block, lease)) outputs.remember(key, value);
       if (this.options.onOutput && current() && this.isCommitted(block, lease)) {
         try {
           this.options.onOutput(Object.freeze({ phase: 'committed', documentId: block.context.documentId,
@@ -372,11 +377,11 @@ class MarkdownDiagrams implements MarkdownDiagramServiceController {
   }
   private measure(block: Block): void { Object.assign(block, diagramVisibility(block.element, block.root)); }
   private sweepResources(): void {
-    // Keep all visible images and at most two neighboring decoded images.
-    const neighbors = [...this.blocks.values()].filter(block => block.lease && !block.visible && block.near)
+    // Include first decodes, which have a staging lease but no displayed image yet.
+    const neighbors = [...this.blocks.values()].filter(block => (block.lease || block.staging) && !block.visible && block.near)
       .sort((a, b) => a.distance - b.distance).slice(0, 2);
     const keep = new Set(neighbors);
-    for (const block of this.blocks.values()) if (block.lease && !block.visible && !keep.has(block) && !block.viewer.modalOpen) {
+    for (const block of this.blocks.values()) if ((block.lease || block.staging) && !block.visible && !keep.has(block) && !block.viewer.modalOpen) {
       // Revoking an image during decode is cancellation, not a syntax/engine failure.
       const decoding = block.state === 'rendering';
       if (decoding) this.invalidate(block);

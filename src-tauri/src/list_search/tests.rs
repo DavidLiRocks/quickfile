@@ -419,6 +419,64 @@ fn pdf_lease_and_process_are_reaped_on_cancel_and_outcomes_stay_independent() {
 }
 
 #[test]
+fn replacing_a_held_pdf_keeps_only_the_latest_pending_search() {
+    let dir = Fixtures::new();
+    let broker = Broker::default();
+    let pdf = register(&broker, &dir.write("held.pdf", "%PDF-1.7\nfixture"));
+    let text = register(&broker, &dir.write("current.txt", "current result"));
+    let service = SearchService::default();
+    let (events, receiver) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    // Hold delivery after lease creation so both replacements enter the queue
+    // before the old worker can drain. No filesystem timing assumptions.
+    service
+        .start(
+            broker.clone(),
+            SearchRequest {
+                request_id: 1,
+                terms: vec!["absent".into()],
+                targets: vec![pdf],
+                target_count: None,
+            },
+            Box::new(move |event| {
+                let pause = matches!(event.event, Event::Pdf { .. });
+                events.send(event).is_ok()
+                    && (!pause || held.recv_timeout(Duration::from_secs(5)).is_ok())
+            }),
+        )
+        .unwrap();
+    let lease_id = loop {
+        if let Event::Pdf { lease_id, .. } =
+            receiver.recv_timeout(Duration::from_secs(5)).unwrap().event
+        {
+            break lease_id;
+        }
+    };
+    let lease = service.find_pdf(&broker, 1, &lease_id).unwrap().1;
+    assert!(lease.snapshot_bytes() > 0);
+    let obsolete = start(&service, &broker, 2, &["obsolete"], vec![text.clone()]);
+    let current = start(&service, &broker, 3, &["result"], vec![text.clone()]);
+    service.cancel(Some(2));
+    assert!(service.read_pdf(&broker, 1, &lease_id, 0, 1).is_err());
+    assert!(matches!(
+        obsolete.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+    release.send(()).unwrap();
+    let results = collect(&current);
+    assert_eq!(results.len(), 1);
+    assert!(matches!(
+        results[&text.document_id],
+        Outcome::Matched { source: "content" }
+    ));
+    assert_eq!(lease.snapshot_bytes(), 0);
+    assert!(matches!(
+        receiver.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+}
+
+#[test]
 fn validates_terms_for_unicode_whitespace_nul_and_utf16_length() {
     let valid = |term: &str| {
         SearchRequest {

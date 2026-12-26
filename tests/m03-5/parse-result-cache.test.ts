@@ -188,3 +188,74 @@ describe('production bounded pure Markdown parse cache', () => {
     const value = parsed() as any; value.extra = cycle; const cache = new MarkdownParseResultCache(); expect(cache.admit(key(), 'x', value, signal())).toBe(false); expect(cache.retainedCharge).toBe(0);
   });
 });
+
+describe('diagram output owned by an exact Markdown cache entry', () => {
+  const svg = Object.freeze({ svg: '<svg/>', width: 42, height: 30, nodes: 1, diagramType: 'flowchart', warnings: Object.freeze([]) });
+  function diagramModel() {
+    const model = parsed();
+    model.diagrams = [{ id: 'd', language: 'mermaid', source: 'graph TD;A-->B', sourceLine: 0, endLineExclusive: 3 }];
+    return canonicalParsed(model);
+  }
+
+  it('binds only on exact hits and successful admissions, without a second lookup from late work', () => {
+    const cache = new MarkdownParseResultCache(), model = diagramModel(), s = signal();
+    expect(cache.admitPreview(key(), 'different', model, s)).toBeUndefined();
+    expect(cache.admitPreview(key(), 'x', parsed(), s)).toBeUndefined();
+    const original = cache.admitPreview(key(), 'x', model, s)!;
+    const initial = cache.retainedCharge;
+    expect(original.remember('light', svg)).toBe(true);
+    const charged = cache.retainedCharge;
+    expect(charged).toBeGreaterThan(initial);
+    expect(original.remember('light', svg)).toBe(false);
+    expect(cache.retainedCharge).toBe(charged);
+    const abort = new AbortController();
+    const read = cache.lookupPreview(key(), 'x', abort.signal)!.outputs!;
+    expect(read.get('light')).toEqual(svg);
+    expect(read.get('dark')).toBeUndefined();
+    abort.abort();
+    expect(read.get('light')).toBeUndefined();
+    expect(read.remember('dark', svg)).toBe(false);
+    const other = cache.admitPreview(key('other'), 'x', model, s)!;
+    expect(other.get('light')).toBeUndefined();
+    const replacement = key('doc', 1, 'new');
+    const next = cache.admitPreview(replacement, 'x', model, s)!;
+    expect(next.get('light')).toBeUndefined();
+    expect(next.remember('dark', svg)).toBe(true);
+    expect(original.get('light')).toBeUndefined();
+    expect(original.remember('light', svg)).toBe(false);
+    expect(cache.lookupPreview(replacement, 'x', s)!.outputs!.get('dark')).toEqual(svg);
+    const fresh = cache.admitPreview(replacement, 'x', model, s)!;
+    expect(next.remember('light', svg)).toBe(false);
+    expect(fresh.get('dark')).toBeUndefined();
+    expect(cache.lookupPreview(replacement, 'x\r\n', s)).toBeUndefined();
+    expect(fresh.remember('light', svg)).toBe(false);
+    cache.dispose();
+    expect(other.remember('dark', svg)).toBe(false);
+    expect(cache.retainedCharge).toBe(0);
+  });
+
+  it('keeps the parse within both budgets and drops its outputs on idle eviction', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const output = Object.freeze({ ...svg, svg: 'x'.repeat(347_000) });
+    for (let i = 0; i < PARSE_CACHE_LIMITS.entries; i++) {
+      const id = String(i), model = diagramModel();
+      const store = cache.admitPreview(key(id), 'x', model, s)!;
+      expect(store.remember('light', output)).toBe(true);
+      expect(store.remember('dark', output)).toBe(false);
+      expect(cache.retainedCharge).toBeLessThanOrEqual(PARSE_CACHE_LIMITS.bytes);
+      expect(cache.lookup(key(id), 'x', s)).toBe(model);
+    }
+    const first = cache.lookupPreview(key('0'), 'x', s)!.outputs!;
+    const total = cache.retainedCharge;
+    // This fits the individual document but would exceed the shared budget.
+    expect(first.remember('another', { ...svg, svg: 'x'.repeat(80_000) })).toBe(false);
+    expect(cache.retainedCharge).toBe(total);
+    expect(cache.size).toBe(PARSE_CACHE_LIMITS.entries);
+    cache.lookup(key('1'), 'x', s); cache.lookup(key('2'), 'x', s);
+    cache.prepareIdleTrim(['3'])();
+    expect(first.get('light')).toBeUndefined();
+    expect(first.remember('dark', svg)).toBe(false);
+    expect(cache.size).toBe(3);
+    expect(cache.retainedCharge).toBeLessThanOrEqual(3 * PARSE_CACHE_LIMITS.entryBytes);
+  });
+});

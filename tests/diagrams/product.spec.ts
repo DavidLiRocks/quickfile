@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import english from '../../src/i18n/messages/en.json' with { type: 'json' };
 import matrix from '../fixtures/diagrams/matrix.json' with { type: 'json' };
 import { readFile } from 'node:fs/promises';
 
@@ -288,32 +289,54 @@ test('review: fit at 800×560 contains the actual large image in both available 
   await info.attach('review-fit-geometry', { body: JSON.stringify({ minimum, smaller: await modalGeometry(page) }, null, 2), contentType: 'application/json' });
 });
 
-test('review: real theme replacement closes the modal and retains focus on the connected trigger', async ({ page }, info) => {
+// AC03-42 keeps the enlarged view across theme changes. Escape must still
+// restore focus to the original trigger, including after a failed replacement.
+test('real theme replacement retains diagram zoom and focus until Escape', async ({ page }, info) => {
   await open(page); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A[Theme]-->B[Focus]'));
   const block = page.locator('.qf-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+  const expand = block.getByRole('button', { name: english['diagram.expand'] });
+  const trigger = await expand.elementHandle();
+  await expand.focus(); await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  const zoom = dialog.getByRole('slider');
+  await zoom.fill('137'); await zoom.dispatchEvent('input'); await zoom.focus();
   for (const theme of ['dark', 'light'] as const) {
-    const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expand.evaluate(button => { (window as any).themeTrigger = button; });
+    const image = dialog.getByRole('img');
+    const old = await image.getAttribute('src');
+    expect(old).toBeTruthy();
     await page.evaluate(value => window.diagramFixture.theme(value), theme);
-    await expect(page.getByRole('dialog')).toHaveCount(0); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
-    await expect(expand).toBeFocused({ timeout: 3000 });
-    expect(await expand.evaluate(button => button.isConnected && button === (window as any).themeTrigger)).toBe(true);
+    await expect(dialog).toHaveAttribute('data-theme', theme);
+    await expect(block).toHaveAttribute('data-diagram-state', 'ready');
+    await expect(image).toBeVisible();
+    await expect(image).not.toHaveAttribute('src', old!);
+    expect(await image.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(zoom).toHaveValue('137'); await expect(zoom).toBeFocused();
   }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0); await expect(expand).toBeFocused();
+  expect(await trigger!.evaluate(button => button.isConnected && button === document.activeElement)).toBe(true);
   await info.attach('review-theme-focus', { body: JSON.stringify(await page.evaluate(() => ({ active: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') }))), contentType: 'application/json' });
 });
 
-test('review: theme focus returns immediately while the replacement is pending and survives a block error', async ({ page }) => {
+test('theme replacement keeps the last readable image during a pending render and after failure', async ({ page }) => {
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A[Theme]-->B[Pending]'));
   await calls(page, 1); await page.evaluate(() => window.diagramFixture.resolve(0));
   const block = page.locator('.qf-diagram'); await expect(block).toHaveAttribute('data-diagram-state', 'ready');
-  const expand = block.getByRole('button', { name: /放大查看/ }); await expand.focus(); await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const expand = block.getByRole('button', { name: english['diagram.expand'] });
+  await expand.focus(); await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  const image = dialog.getByRole('img');
+  const close = dialog.getByRole('button', { name: english['diagram.close'] });
+  const old = await image.getAttribute('src');
+  expect(old).toBeTruthy();
   await page.evaluate(() => window.diagramFixture.theme('dark')); await calls(page, 2);
-  await expect(page.getByRole('dialog')).toHaveCount(0); await expect(expand).toBeFocused({ timeout: 3000 });
+  await expect(image).toHaveAttribute('src', old!); await expect(close).toBeFocused();
   await page.evaluate(() => window.diagramFixture.reject(1)); await expect(block).toHaveAttribute('data-diagram-state', 'error');
-  await expect(expand).toBeFocused(); await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0); await expect(expand).toBeFocused();
+  await expect(image).toHaveAttribute('src', old!); await expect(image).toBeVisible(); await expect(close).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0); await expect(expand).toBeFocused();
+  await expect(block.getByRole('img')).toHaveAttribute('src', old!);
+  expect(await svg(page, 0)).toContain('result-0');
 });
 
 test('more than 20 mixed blocks stay lazy and later scroll targets render with offscreen leases reclaimed', async ({ page }) => {
@@ -416,7 +439,7 @@ test('output observer ignores cancelled generations, attempts and callbacks inva
   await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n Current-->B'));
   await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'Late old generation' })); await calls(page, 2);
   const block = page.locator('.qf-diagram');
-  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await block.getByRole('button', { name: english['diagram.source'] }).click(); await block.getByRole('button', { name: english['diagram.rendered'] }).click();
   await page.evaluate(() => window.diagramFixture.resolve(1, { label: 'Late old attempt' })); await calls(page, 3);
   expect((await page.evaluate(() => window.diagramFixture.observation())).count).toBe(0);
   await page.evaluate(() => window.diagramFixture.resolve(2, { label: 'Current commit' }));
@@ -457,12 +480,12 @@ test('synchronous attach leaves Markdown mount responsive, and old generations c
 test('source cancellation and retries stamp attempts, discarding both late successes and late errors', async ({ page }) => {
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
   await calls(page, 1); const block = page.locator('.qf-diagram');
-  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await block.getByRole('button', { name: english['diagram.source'] }).click(); await block.getByRole('button', { name: english['diagram.rendered'] }).click();
   await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'STALE ATTEMPT' })); await calls(page, 2);
   await page.evaluate(() => window.diagramFixture.reject(1, 'DOT_HARD_TIMEOUT'));
-  await expect(block).toHaveAttribute('data-diagram-state', 'error'); await expect(block).toContainText('3 秒');
-  await block.getByRole('button', { name: /重试图表/ }).click(); await calls(page, 3);
-  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await expect(block).toHaveAttribute('data-diagram-state', 'error'); await expect(block).toContainText(english['error.dot_hard_timeout']);
+  await block.getByRole('button', { name: english['common.retry'] }).click(); await calls(page, 3);
+  await block.getByRole('button', { name: english['diagram.source'] }).click(); await block.getByRole('button', { name: english['diagram.rendered'] }).click();
   await page.evaluate(() => window.diagramFixture.reject(2, 'LATE ERROR')); await calls(page, 4);
   await page.evaluate(() => window.diagramFixture.resolve(3, { label: 'FINAL ATTEMPT' }));
   await expect(block).toHaveAttribute('data-diagram-state', 'ready'); expect(await svg(page, 0)).toContain('FINAL ATTEMPT');
@@ -483,7 +506,7 @@ test('presentation cleans untrusted SVG again and charges actual decoded nodes b
   await page.evaluate(values => window.diagramFixture.direct(values, 100), definitions('flowchart LR\n Budget-->B'));
   await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80">${'<path d="M0 0L2 2"/>'.repeat(120)}</svg>` }));
   await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'error');
-  await expect(page.locator('.qf-diagram')).toContainText('文档的解码节点预算'); expect((await stats(page)).created).toBe(created);
+  await expect(page.locator('.qf-diagram')).toContainText(english['error.diagram_document_node_limit']); expect((await stats(page)).created).toBe(created);
 });
 
 test('SVG byte/node overflow stays local, and explicit navigation promotes an offscreen task', async ({ page }) => {
@@ -516,6 +539,8 @@ test('scrolling away during image decode cancels its lease without a false error
   await page.waitForFunction(() => (window as any).decodeStarted);
   await page.evaluate(() => window.diagramFixture.prioritize(29)); await reveal(page, 29); await calls(page, 2);
   expect((await stats(page)).fakeCalls[1]!.source).toContain('[29]');
+  // The first lease must already be gone while its decoder is still unresolved.
+  expect(await stats(page)).toMatchObject({ created: 1, revoked: 1, images: 0, decodedNodes: 0, estimatedPixels: 0 });
   await page.evaluate(() => { (window as any).releaseDecode(); window.diagramFixture.resolve(1); });
   await expect(page.locator('.qf-diagram').nth(29)).toHaveAttribute('data-diagram-state', 'ready');
   await expect(page.locator('.qf-diagram').first()).toHaveAttribute('data-diagram-state', 'pending');
@@ -540,7 +565,7 @@ test('background cancellation pauses layouts and resumes a fresh attempt without
 
 test('a document with no room for controls keeps a minimal source fallback across theme changes', async ({ page }) => {
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values, 1), definitions('flowchart LR\n NoRoom-->B'));
-  await expect(page.locator('.slot')).toContainText('文档节点数量超出限制');
+  await expect(page.locator('.slot')).toContainText(english['error.diagram_document_node_limit']);
   await page.evaluate(() => window.diagramFixture.theme('dark')); await settle(page);
   expect((await stats(page)).fakeCalls).toHaveLength(0); expect((await stats(page)).images).toBe(0);
   await expect(page.locator('.slot')).toContainText('NoRoom-->B'); expect((await stats(page)).reservations).toEqual([0]);

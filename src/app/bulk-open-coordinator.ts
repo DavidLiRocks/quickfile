@@ -106,8 +106,11 @@ export class BulkOpenCoordinator {
     if (progress.batchId !== batch.id) failure('IPC_PAYLOAD_INVALID');
     batch.progress = mergeBulkProgress(batch.progress, progress);
     if (batch.published >= batch.progress.nextSegmentIndex) failure('BULK_PUBLICATION_RECOVERY');
-    this.options.progress?.(structuredClone(batch.progress), batch.published);
-    return batch.progress;
+    return this.reportProgress(batch, batch.progress);
+  }
+  private reportProgress(batch: Batch, progress: BulkProgress): BulkProgress {
+    this.options.progress?.(structuredClone(progress), batch.published);
+    return progress;
   }
   private async query(batch: Batch): Promise<BulkProgress> { if(batch.retired&&batch.progress)return batch.progress;return this.update(batch, await this.options.native.getState(batch.id)); }
   private checkedSegment(batch: Batch, segment: BulkSegment, index: number): BulkSegment {
@@ -115,13 +118,17 @@ export class BulkOpenCoordinator {
       || segment.totalInputs !== batch.progress?.totalInputs) failure('IPC_PAYLOAD_INVALID');
     return structuredClone(segment);
   }
-  private registration(segment: BulkSegment): RegistrationBatch {
+  private checkOwners(segment: BulkSegment): void {
     const state = this.options.store.getSnapshot();
     for (const row of segment.successes) {
       const old = documentEntry(state, row.document.id);
       if (old && (old.kind !== row.document.kind || (old.fileRef !== null
         && (old.registrationId !== row.document.registrationId || old.fileRef !== row.document.fileRef)))) failure('BULK_OWNER_CONFLICT');
     }
+  }
+  private registration(segment: BulkSegment): RegistrationBatch {
+    // Ownership can change while ACK is in flight. Only allocate Store rows here.
+    this.checkOwners(segment);
     return { successes: segment.successes.map(row => ({ inputIndex: row.inputIndex, document: { ...row.document,
       language: row.document.language as import('../domain/file-types').CodeLanguage | null } })), failures: segment.failures };
   }
@@ -210,10 +217,16 @@ export class BulkOpenCoordinator {
   private async drain(batch: Batch): Promise<BulkProgress> {
     if(batch.retirement){batch.progress=structuredClone(batch.retirement.progress);await this.retire(batch);return batch.progress;}
     let first = true;
+    let acknowledged: BulkProgress | undefined;
     while (true) {
       if(this.disposed)failure('CANCELLED');
       await this.options.beforeStep?.();
-      const progress = await this.query(batch);
+      // A confirmed ACK supplies the next cursor. Keep the post-publication
+      // observation after yielding. A rejected pull still queries native state
+      // (including cancellation or expiry while the UI had control).
+      const progress: BulkProgress = acknowledged && !batch.cancelRequested
+        ? this.reportProgress(batch, acknowledged) : await this.query(batch);
+      acknowledged = undefined;
       if (first && batch.fresh && progress.nextSegmentIndex > 0) failure('BULK_PUBLICATION_CHECKPOINT_REQUIRED');
       first = false; batch.fresh = false;
       await this.publishAcknowledged(batch);
@@ -240,11 +253,11 @@ export class BulkOpenCoordinator {
       if(this.disposed)failure('CANCELLED');
       if(!batch.pending)continue;
       if (batch.cancelRequested || batch.progress?.status !== 'active') continue;
-      this.registration(batch.pending); // Prepare/validate without Store mutation.
+      this.checkOwners(batch.pending);
       if (batch.ack && batch.ack.segmentIndex !== index) failure('BULK_OPERATION_CHECKPOINT_REQUIRED');
       batch.ack ??= { batchId: batch.id, segmentIndex: index, operationId: (this.options.operationId ?? (() => crypto.randomUUID()))() };
       this.emitCheckpoint(batch); // Before sending any mutating command.
-      try { this.update(batch, await this.options.native.ack(batch.ack)); }
+      try { acknowledged = this.update(batch, await this.options.native.ack(batch.ack)); }
       catch (cause) {
         await this.query(batch); // If query also fails, context/operation remain.
         if (batch.progress!.nextSegmentIndex <= index && batch.progress!.status === 'active') throw cause;

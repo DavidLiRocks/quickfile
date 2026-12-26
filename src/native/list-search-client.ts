@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { ListSearchOutcome, ListSearchRun } from '../app/reading-list-search';
+import { abortable } from '../renderers/pdf/task-lifetime';
 import type { PdfSearchExtraction } from '../renderers/pdf/list-search';
 
 export interface PdfSearchTask { documentId: string; leaseId: string; sizeBytes: number }
@@ -82,7 +83,9 @@ export function createListSearchClient(): ListSearchRun {
               push: text => send('push_list_search_pdf_text', { text }),
             });
           } catch { /* Publish extraction failure if the lease is still current. */ }
-          try { if (!task.signal.aborted) await send('finish_list_search_pdf', { status }); }
+          // Native may retire the lease before its IPC reply reaches us. A stale
+          // acknowledgement must not hold the shared extraction lane.
+          try { if (!task.signal.aborted) await abortable(send('finish_list_search_pdf', { status }), task.signal); }
           catch { /* The native owner can already have reaped a match or timeout. */ }
         }).finally(() => { pdfTasks.delete(event.documentId); });
       } else if (event.type === 'finished') end(true);

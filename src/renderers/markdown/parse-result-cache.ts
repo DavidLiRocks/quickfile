@@ -2,6 +2,7 @@ import type { OutlineItem } from '../../domain/outline';
 import type { TextSnapshot } from '../../editor/buffers';
 import type { DiagramPlaceholder, ParsedMarkdown } from './model';
 import type { IdleTrimTask } from '../contracts';
+import type { CachedDiagram } from '../diagrams/cache';
 
 export const MARKDOWN_PARSER_EPOCH = 'markdown-parser-v2-math';
 export const PARSE_CACHE_LIMITS = Object.freeze({ bytes: 16 * 1024 * 1024, entryBytes: 1024 * 1024, entries: 24 });
@@ -146,9 +147,14 @@ export function copyOutline(items: readonly OutlineItem[]): OutlineItem[] {
 }
 export function copyDiagram(placeholder: DiagramPlaceholder): DiagramPlaceholder { return { ...placeholder }; }
 
+export interface DiagramOutputs {
+  get(key: string): CachedDiagram | undefined;
+  remember(key: string, output: CachedDiagram): boolean;
+}
+
 /** One instance per text factory/host, at most one revision per document. */
 export class MarkdownParseResultCache {
-  private readonly entries = new Map<string, Entry>();
+  private readonly entries = new Map<string, Entry & { diagrams?: Map<string, CachedDiagram> }>();
   private disposed = false;
   private usedBytes = 0;
   private access = 0;
@@ -156,6 +162,40 @@ export class MarkdownParseResultCache {
   get size(): number { return this.entries.size; }
   get retainedCharge(): number { return this.usedBytes; }
   private check(signal: AbortSignal): void { if (this.disposed || signal.aborted) throw new DOMException('Markdown operation cancelled', 'AbortError'); }
+  lookupPreview(key: ParseResultKey, exactText: string, signal: AbortSignal) {
+    const parsed = this.lookup(key, exactText, signal);
+    if (parsed) return { parsed, outputs: parsed.diagrams.length ? this.bindOutputs(key.documentId, signal) : undefined };
+  }
+  admitPreview(key: ParseResultKey, exactText: string, parsed: ParsedMarkdown, signal: AbortSignal): DiagramOutputs | undefined {
+    if (this.admit(key, exactText, parsed, signal) && parsed.diagrams.length) return this.bindOutputs(key.documentId, signal);
+  }
+  /** Bind synchronously after the exact lookup/admission. Each admission owns a
+   * fresh key, even when the same revision is evicted and admitted again. */
+  private bindOutputs(documentId: string, signal: AbortSignal): DiagramOutputs | undefined {
+    const owner = this.entries.get(documentId)?.key;
+    if (!owner) return;
+    const current = () => {
+      const entry = this.entries.get(documentId);
+      return !signal.aborted && entry?.key === owner ? entry : undefined;
+    };
+    return {
+      get: key => current()?.diagrams?.get(key),
+      remember: (key, output) => {
+        const entry = current();
+        if (!entry || entry.diagrams?.has(key)) return false;
+        const { svg, nodes, width, height, diagramType, warnings } = output;
+        const value = Object.freeze({ svg, nodes, width, height, diagramType, warnings: Object.freeze([...warnings]) });
+        const charge = 256 + 2 * key.length + chargedBytes(value);
+        // Never evict another parse or raise either limit to retain a diagram.
+        if (entry.charge + charge > PARSE_CACHE_LIMITS.entryBytes || this.usedBytes + charge > PARSE_CACHE_LIMITS.bytes) return false;
+        const diagrams = entry.diagrams ?? new Map<string, CachedDiagram>();
+        diagrams.set(key, value);
+        this.entries.set(documentId, { ...entry, diagrams, charge: entry.charge + charge });
+        this.usedBytes += charge;
+        return true;
+      },
+    };
+  }
   private remove(id: string): void {
     const entry = this.entries.get(id); if (!entry) return;
     this.entries.delete(id); this.usedBytes -= entry.charge;
