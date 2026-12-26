@@ -149,7 +149,7 @@ export class ProductReader {
   findPreview(documentId: string): void {
     if (this.active?.entry.id !== documentId) return;
     const target = this.getSearchTarget();
-    if (target) this.find?.open(target); else this.editing?.workspace.showFeedback('当前预览尚未就绪，暂不可检索。');
+    if (target) this.find?.open(target, this.editing?.workspace.previewFindSession); else this.editing?.workspace.showFeedback('当前预览尚未就绪，暂不可检索。');
   }
   closeFind(): void { this.find?.close(false); }
   private async pdfCommand(documentId: string, command: PdfWorkspaceCommand, value?: number): Promise<void> {
