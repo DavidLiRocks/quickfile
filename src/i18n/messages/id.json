@@ -117,7 +117,7 @@
   "menu.window": "Jendela",
   "menu.open": "Buka berkas…",
   "menu.openRecentGenerated": "Buka File yang Baru Dibuat",
-  "menu.quit": "Keluar dari QuickFile",
+  "menu.quit": "Keluar dari {appName}",
   "menu.pin": "Sematkan atau lepas",
   "picker.open": "Buka dokumen",
   "picker.reselect": "Pilih dokumen lagi",
@@ -384,8 +384,8 @@
   "diagnostics.resourceCount": {
     "other": "{count} sumber daya tidak dimuat"
   },
-  "menu.about": "Tentang QuickFile",
-  "menu.hide": "Sembunyikan QuickFile",
+  "menu.about": "Tentang {appName}",
+  "menu.hide": "Sembunyikan {appName}",
   "menu.hideOthers": "Sembunyikan lainnya",
   "menu.cut": "Potong",
   "menu.copy": "Salin",

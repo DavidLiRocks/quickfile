@@ -117,7 +117,7 @@
   "menu.window": "윈도우",
   "menu.open": "파일 열기…",
   "menu.openRecentGenerated": "최근 생성된 파일 열기",
-  "menu.quit": "QuickFile 종료",
+  "menu.quit": "{appName} 종료",
   "menu.pin": "고정 또는 고정 해제",
   "picker.open": "문서 열기",
   "picker.reselect": "문서 다시 선택",
@@ -384,8 +384,8 @@
   "diagnostics.resourceCount": {
     "other": "리소스 {count}개를 불러오지 못했습니다"
   },
-  "menu.about": "QuickFile 정보",
-  "menu.hide": "QuickFile 숨기기",
+  "menu.about": "{appName} 정보",
+  "menu.hide": "{appName} 숨기기",
   "menu.hideOthers": "기타 숨기기",
   "menu.cut": "잘라내기",
   "menu.copy": "복사",

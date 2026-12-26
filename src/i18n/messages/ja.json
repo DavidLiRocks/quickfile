@@ -117,7 +117,7 @@
   "menu.window": "ウインドウ",
   "menu.open": "ファイルを開く…",
   "menu.openRecentGenerated": "最近作成したファイルを開く",
-  "menu.quit": "QuickFile を終了",
+  "menu.quit": "{appName} を終了",
   "menu.pin": "固定／固定を解除",
   "picker.open": "文書を開く",
   "picker.reselect": "文書を選び直す",
@@ -384,8 +384,8 @@
   "diagnostics.resourceCount": {
     "other": "{count} 個のリソースを読み込めませんでした"
   },
-  "menu.about": "QuickFile について",
-  "menu.hide": "QuickFile を隠す",
+  "menu.about": "{appName} について",
+  "menu.hide": "{appName} を隠す",
   "menu.hideOthers": "ほかを隠す",
   "menu.cut": "カット",
   "menu.copy": "コピー",

@@ -858,6 +858,17 @@ fn main() {
                 }
             }
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+            // Default macOS labels can use the lowercase executable name instead of productName.
+            let app_name = app.package_info().name.replace('&', "&&");
+            let label = |key| settings::messages::native_menu_message(&initial_locale, key, &app_name);
+            #[cfg(target_os = "macos")]
+            let about = PredefinedMenuItem::about(app, Some(&label("menu.about")), None)?;
+            #[cfg(not(target_os = "macos"))]
+            let about = PredefinedMenuItem::about(app, None, None)?;
+            #[cfg(target_os = "macos")]
+            let hide = PredefinedMenuItem::hide(app, Some(&label("menu.hide")))?;
+            #[cfg(target_os = "macos")]
+            let hide_others = PredefinedMenuItem::hide_others(app, Some(&label("menu.hideOthers")))?;
             let open = MenuItem::with_id(app, "open", "打开文件…", true, Some("CmdOrCtrl+O"))?;
             #[cfg(target_os = "macos")]
             let recent_generated = MenuItem::with_id(
@@ -869,7 +880,7 @@ fn main() {
             )?;
             let save = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
             let close = MenuItem::with_id(app, "close", "关闭", true, Some("CmdOrCtrl+W"))?;
-            let quit = MenuItem::with_id(app, "quit", "退出 QuickFile", true, Some("CmdOrCtrl+Q"))?;
+            let quit = MenuItem::with_id(app, "quit", label("menu.quit"), true, Some("CmdOrCtrl+Q"))?;
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             #[cfg(target_os = "macos")]
             let check_update = MenuItem::with_id(app, "check-update",
@@ -883,10 +894,10 @@ fn main() {
             )?;
             let application = Submenu::with_items(
                 app,
-                "QuickFile",
+                &app_name,
                 true,
                 &[
-                    &PredefinedMenuItem::about(app, None, None)?,
+                    &about,
                     #[cfg(target_os = "macos")]
                     &check_update,
                     &PredefinedMenuItem::separator(app)?,
@@ -895,9 +906,9 @@ fn main() {
                     #[cfg(target_os = "macos")]
                     &PredefinedMenuItem::separator(app)?,
                     #[cfg(target_os = "macos")]
-                    &PredefinedMenuItem::hide(app, None)?,
+                    &hide,
                     #[cfg(target_os = "macos")]
-                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &hide_others,
                     &PredefinedMenuItem::separator(app)?,
                     &quit,
                 ],
@@ -970,7 +981,14 @@ fn main() {
                     #[cfg(target_os = "macos")]
                     (check_update, "update.check"),
                 ],
+                #[cfg(target_os = "macos")]
+                predefined_items: [
+                    (about, "menu.about"),
+                    (hide, "menu.hide"),
+                    (hide_others, "menu.hideOthers"),
+                ],
                 submenus: vec![(file, "menu.file"), (edit, "menu.edit"), (window, "menu.window")],
+                app_name,
             };
             menu_labels.update(&initial_locale); app.manage(menu_labels);
             if let Some(url) = startup_navigation.finish() {
