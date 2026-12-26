@@ -29,7 +29,7 @@ class ParagraphWindow {
     paragraph.dataset.qfNode = match[1];
     paragraph.style.height = `var(${this.variable}, auto)`;
     const expanded = this.runs.length < PARAGRAPH_WINDOW;
-    for (const child of first.paragraph.childNodes) {
+    for (let child = first.paragraph.firstChild; child; child = child.nextSibling) {
       const node = child === first.wrapper && !expanded ? first.text : child;
       paragraph.append(node.cloneNode(true));
     }
@@ -40,7 +40,10 @@ class ParagraphWindow {
   register(paragraph: HTMLElement): void {
     const wrapper = paragraph.firstElementChild ?? undefined;
     const first = this.runs[0];
-    const text = wrapper ? wrapper.firstChild : paragraph.childNodes[first?.wrapper?.previousSibling ? 1 : 0];
+    // The run is either first or follows a single text node. Avoid creating
+    // a live childNodes list for each unwrapped paragraph.
+    const text = wrapper ? wrapper.firstChild :
+      first?.wrapper?.previousSibling ? paragraph.firstChild?.nextSibling : paragraph.firstChild;
     if (paragraph.localName !== 'p' || text?.nodeType !== Node.TEXT_NODE ||
         (!first && (!wrapper || wrapper.childNodes.length !== 1 || paragraph.childElementCount !== 1))) {
       throw new Error('INVALID_PARAGRAPH_WINDOW');
@@ -106,18 +109,26 @@ class ParagraphWindow {
 
 export class ParagraphWindows {
   private readonly list: ParagraphWindow[];
-  private readonly chunks = new Map<number, ParagraphWindow>();
+  private readonly pending = new Map<number, { group: ParagraphWindow; indices: readonly number[]; next: number }>();
   private readonly owners = new WeakSet<Node>();
   private match: Text[] = [];
 
   constructor(groups: number[][]) {
     this.list = groups.map((indices, i) => {
       const group = new ParagraphWindow(`--qf-md-run-${i}`, this.owners);
-      for (const index of indices) this.chunks.set(index, group);
+      if (indices.length) this.pending.set(indices[0], { group, indices, next: 1 });
       return group;
     });
   }
-  at(index: number): ParagraphWindow | undefined { return this.chunks.get(index); }
+  // Mount visits each chunk once in order. Keep only the next occurrence of
+  // each group, leaving the parser's frozen indices intact for later mounts.
+  at(index: number): ParagraphWindow | undefined {
+    const entry = this.pending.get(index);
+    if (!entry) return;
+    this.pending.delete(index);
+    if (entry.next < entry.indices.length) this.pending.set(entry.indices[entry.next++], entry);
+    return entry.group;
+  }
   measure(root: HTMLElement): void {
     // Read all references before changing any inherited CSS variable.
     const heights = this.list.map(group => group.readHeight());

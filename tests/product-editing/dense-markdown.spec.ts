@@ -128,6 +128,26 @@ test('dense Markdown commits the whole document, searches across windows and swi
   await expect(page.locator('[data-qf-search-overlay]')).toHaveCount(0);
 });
 
+test('interleaved dense windows rewrap the right text at either edge and between siblings', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?locale=en');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(() => {
+    const group = '**lead** tail\n\nhead *middle* tail\n\nhead ~~end~~\n\n==only==\n\n';
+    window.productTest.update('md', group.repeat(3000) + 'EndBlock');
+    return window.productTest.open(['md']);
+  });
+  const article = page.locator('.rw-preview-root > div:not([inert]) .qf-md-preview-content');
+  await expect(article.locator('p').last()).toHaveText('EndBlock', { timeout: 12_000 });
+  for (const index of [11996, 6000, 0]) {
+    await article.evaluate((root, i) => root.children[i].scrollIntoView({ block: 'center', behavior: 'instant' }), index);
+    await expect.poll(() => article.evaluate((root, i) =>
+      [0, 1, 2, 3].map(offset => root.children[i + offset].innerHTML), index)).toEqual([
+      '<strong>lead</strong> tail', 'head <em>middle</em> tail', 'head <s>end</s>', '<mark>only</mark>',
+    ]);
+    await expect(article.locator('strong, em, s, mark')).toHaveCount(4 * 256);
+  }
+});
+
 test('dense sanitizer batches preserve accessible siblings and copy the entire committed body', async ({ page }) => {
   await page.goto('/tests/product-editing/fixture.html?locale=en');
   await page.waitForFunction(() => !!window.productTest);
