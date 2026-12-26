@@ -21,6 +21,7 @@ import { resourceAuthorityToken } from '../../src/renderers/contracts';
 import type { HtmlWebPageService } from '../../src/renderers/html/services';
 import { preferences, shareDependencies, shareTest } from './share-fixture';
 import { pdfSample } from '../pdf/samples';
+import { waitForPdfFrames } from '../pdf/visible-frames';
 import type { InvokeArgs } from '@tauri-apps/api/core';
 import type { DocumentBinding } from '../../src/native/text-client';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -245,7 +246,11 @@ const client = {
     reads.set(readToken, { id: documentId, bytes });
     return { documentId, generation, readToken, kind: docs.get(documentId)!.kind, sizeBytes: bytes.length, modifiedMs: 0, resourceRootLabel: 'fixture' };
   },
-  async readRange(token: string, offset: number, length: number) { return reads.get(token)!.bytes.slice(offset, offset + length).buffer; },
+  async readRange(token: string, offset: number, length: number) {
+    const read = reads.get(token)!;
+    if (read.id === 'pdf') await historyDelays.get('pdf:range')?.promise;
+    return read.bytes.slice(offset, offset + length).buffer;
+  },
   async endRead(token: string) { reads.delete(token); }, async pickDocuments() { const result = picker; picker = { successes: [], failures: [] }; return result; },
   async reselectDocument(source: string) {
     reselection.picked.push(source);
@@ -370,6 +375,7 @@ const flushController = app.flush.bind(app);
 app.flush = async () => { counts.controllerFlushCalls++; return flushController(); };
 const batch = (ids: string[]) => ({ successes: ids.map((id, inputIndex) => ({ inputIndex, document: docs.get(id)! })), failures: [] });
 const testing = {
+  waitForPdfFrames,
   share: shareTest,
   history: {
     calls: () => structuredClone(historyCalls),

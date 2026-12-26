@@ -7,10 +7,10 @@ const runtime = vi.hoisted(() => ({ loading: undefined as unknown, getDocument: 
   domScopes: [] as Array<{ ownerDocument: object; ownFilterFactory: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }> }));
 vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({ AnnotationMode: { ENABLE: 1 }, AnnotationType: { LINK: 2 },
   getDocument: (...args: unknown[]) => { runtime.getDocument(...args); return runtime.loading; },
-  PDFWorker: { create: () => { runtime.createWorker(); return { destroy: runtime.pdfWorkerDestroy }; } },
+  PDFWorker: { create: ({ port }: { port: Worker }) => { runtime.createWorker(port); return { destroy: runtime.pdfWorkerDestroy }; } },
   TextLayer: class { static cleanup = runtime.textCleanup; }, PDFDataRangeTransport: class {},
 }));
-vi.mock('../../src/renderers/pdf/worker-policy', () => ({ createPassivePdfWorker: () => ({ worker: {}, dispose: runtime.workerDispose }) }));
+vi.mock('../../src/renderers/pdf/worker-policy', () => ({ createPassivePdfWorker: () => ({ worker: new EventTarget(), dispose: runtime.workerDispose }) }));
 vi.mock('../../src/renderers/pdf/dom-resources', () => ({ createPdfDomResources: () => {
   const scope = { ownerDocument: {}, ownFilterFactory: vi.fn(), dispose: vi.fn() };
   runtime.domScopes.push(scope); return scope;
@@ -144,6 +144,57 @@ describe('PDF adapter preparation lifecycle', () => {
     await adapter.dispose(); await cancelled; resolve(pdf); await Promise.resolve();
     expect(runtime.domScopes[0].dispose).toHaveBeenCalledTimes(1);
     expect(runtime.domScopes[0].ownFilterFactory).toHaveBeenCalledWith(pdf.filterFactory);
+  });
+  it.each(['error', 'messageerror'])('fails a stalled worker on %s without waiting for the stage timeout', async type => {
+    const { input, context, task } = fixture();
+    task.promise = new Promise(() => undefined);
+    const observe = vi.fn();
+    const adapter = createPdfAdapter({ observe });
+    const pending = adapter.prepare(input, context);
+    const failure = expect(pending).rejects.toMatchObject({ error: { code: 'PDF_LOAD_FAILED', retryable: true } });
+    await vi.waitFor(() => expect(runtime.getDocument).toHaveBeenCalledOnce());
+    const worker = runtime.createWorker.mock.calls[0][0] as EventTarget;
+    worker.dispatchEvent(new Event(type));
+    await failure;
+    expect(runtime.taskDestroy).toHaveBeenCalledOnce();
+    expect(runtime.workerDispose).toHaveBeenCalledOnce();
+    expect(observe).toHaveBeenCalledWith({ stage: 'worker', status: 'error' });
+    expect(observe).toHaveBeenCalledWith({ stage: 'destroy', status: 'ok' });
+    const count = observe.mock.calls.length;
+    worker.dispatchEvent(new Event(type));
+    expect(observe).toHaveBeenCalledTimes(count);
+  });
+  it('propagates a range failure after document loading even when getPage and destroy never settle', async () => {
+    const { input, context, pdf } = fixture();
+    pdf.getPage.mockImplementationOnce(() => new Promise(() => undefined));
+    runtime.taskDestroy.mockImplementationOnce(() => new Promise(() => undefined));
+    const adapter = createPdfAdapter();
+    const readRange = vi.fn(input.readRange).mockResolvedValueOnce(new ArrayBuffer(262144))
+      .mockRejectedValueOnce(new Error('private range error'));
+    vi.useFakeTimers();
+    const failure = expect(adapter.prepare({ ...input, readRange }, context)).rejects.toMatchObject({
+      error: { code: 'PDF_READ_FAILED', retryable: true },
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pdf.getPage).toHaveBeenCalledWith(1);
+    const { range } = runtime.getDocument.mock.calls[0][0];
+    range.requestDataRange(262144, 524288);
+    await vi.advanceTimersByTimeAsync(501);
+    expect(runtime.workerDispose).toHaveBeenCalledOnce();
+    await failure;
+    expect(runtime.taskDestroy).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(context.publish).not.toHaveBeenCalled();
+  });
+  it('isolates trace errors from loading, cancellation and resource release', async () => {
+    const { input, context } = fixture();
+    const observe = vi.fn(() => { throw new Error('observer unavailable'); });
+    const adapter = createPdfAdapter({ observe });
+    await adapter.prepare(input, context);
+    await adapter.dispose();
+    expect(observe).toHaveBeenCalledWith({ stage: 'range', status: 'ok', offset: 0, length: 262144 });
+    expect(runtime.taskDestroy).toHaveBeenCalledOnce();
+    expect(runtime.workerDispose).toHaveBeenCalledOnce();
   });
   it('turns a stalled loading RPC into an explicit recoverable timeout and stops the worker', async () => {
     const { input, context, task } = fixture(); task.promise = new Promise(() => undefined); vi.useFakeTimers();

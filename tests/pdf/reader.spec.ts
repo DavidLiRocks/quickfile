@@ -137,6 +137,39 @@ test('the first page remains usable while the worker is waiting for outline data
   const published = late.events.filter(event => event.type === 'outline').at(-1);
   expect(published?.outline.flatMap(item => [item.id, ...item.children.map(child => child.id)])).toEqual(late.outline.map(item => item.id));
 });
+test('a worker failure during staged painting rejects immediately, releases the candidate and allows retry', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('range', true));
+  await expect(page.locator('[data-page="3"]')).toHaveAttribute('data-state', 'ready');
+  const result = page.evaluate(() => {
+    window.pdfTest.pausePaint();
+    return window.pdfTest.restore({ ...window.pdfTest.capture(), page: 150 })
+      .then(() => 'unexpected', error => error.error?.code);
+  });
+  await page.waitForFunction(() => window.pdfTest.paintPaused());
+  await page.evaluate(() => window.pdfTest.failWorker());
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().workers), { timeout: 3000 }).toBe(0);
+  expect(await result).toBe('PDF_LOAD_FAILED');
+  expect(await page.evaluate(() => window.pdfTest.stats())).toMatchObject({ canvases: [], urls: 0 });
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('[data-page="1"] .qf-pdf-text')).toContainText('Selectable offline text 1');
+});
+
+test('a failed live worker frees its port and keeps the painted page readable until reload', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.failWorker());
+  await expect.poll(() => page.evaluate(() => window.pdfTest.stats().workers), { timeout: 3000 }).toBe(0);
+  const retained = await page.evaluate(() => window.pdfTest.stats());
+  expect(retained.dark).toBeGreaterThan(100);
+  expect(retained.text).toContain('Selectable offline text 1');
+  expect(retained.events).toContainEqual(expect.objectContaining({
+    type: 'diagnostic', error: expect.objectContaining({ code: 'PDF_LOAD_FAILED', retryable: true }),
+  }));
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await expect(page.locator('[data-page="1"] .qf-pdf-text')).toContainText('Selectable offline text 1');
+  expect(await page.evaluate(() => window.pdfTest.stats().workers)).toBe(1);
+});
+
 test('a stalled page restore times out and releases the worker before retry', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.open('range', true));

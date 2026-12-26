@@ -16,6 +16,9 @@ use std::{
 #[serde(rename_all = "kebab-case")]
 pub enum Event {
     AppReady,
+    PdfStage,
+    #[serde(skip_deserializing)]
+    NativeRead,
     BulkProgress,
     BodyInteractive,
     ImageDecoded,
@@ -33,6 +36,8 @@ impl Serialize for Event {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(match self {
             Self::AppReady => "app-ready",
+            Self::PdfStage => "pdf-stage",
+            Self::NativeRead => "native-read",
             Self::BulkProgress => "bulk-progress",
             Self::BodyInteractive => "body-interactive",
             Self::ImageDecoded => "image-decoded",
@@ -50,6 +55,7 @@ struct Output {
 }
 #[cfg(unix)]
 struct Observer {
+    enabled: bool,
     output: Mutex<Option<Output>>,
     error: Option<&'static str>,
 }
@@ -64,22 +70,26 @@ impl Observer {
                 .position(|argument| argument == "--quickfile-observe-root")
             else {
                 return Self {
+                    enabled: false,
                     output: Mutex::new(None),
                     error: None,
                 };
             };
             let Some(root) = arguments.get(index + 1).map(Path::new) else {
                 return Self {
+                    enabled: false,
                     output: Mutex::new(None),
                     error: Some("OBSERVER_PATH_INVALID"),
                 };
             };
             match open_output(root) {
                 Ok(output) => Self {
+                    enabled: true,
                     output: Mutex::new(Some(output)),
                     error: None,
                 },
                 Err(code) => Self {
+                    enabled: false,
                     output: Mutex::new(None),
                     error: Some(code),
                 },
@@ -162,6 +172,25 @@ fn observe(
     if window.label() != "main" {
         return Err(fail("WINDOW_FORBIDDEN"));
     }
+    record(observation)
+}
+
+// Use the same private, capped trace as WebKit. Do not expose lease tokens,
+// paths or document bytes, and never let the observer fail a document read.
+pub(crate) fn native_read(data: impl FnOnce() -> serde_json::Value) {
+    #[cfg(unix)]
+    if Observer::shared().enabled {
+        let _ = record(Some(Observation {
+            event: Event::NativeRead,
+            data: data(),
+        }));
+    }
+    #[cfg(not(unix))]
+    let _ = data;
+}
+
+fn record(observation: Option<Observation>) -> Result<serde_json::Value, ReaderError> {
+    let fail = |code| ReaderError::new(code, "performance", "performance-observer");
     #[cfg(not(unix))]
     let enabled = {
         let _ = observation;
@@ -282,6 +311,10 @@ mod tests {
     }
     #[test]
     fn ipc_schema_has_no_path_action_or_script_fields() {
+        assert!(serde_json::from_value::<Observation>(
+            serde_json::json!({"event":"native-read","data":{}})
+        )
+        .is_err());
         assert!(serde_json::from_value::<Observation>(
             serde_json::json!({"event":"execute-js","data":{}})
         )

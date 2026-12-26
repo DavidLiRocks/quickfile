@@ -9,6 +9,7 @@ import { appTheme } from '../settings/environment';
 import { appI18n } from '../i18n/app';
 
 export interface ProductRendererObserver {
+  pdfStage?(event: import('../renderers/pdf/observation').PdfObservation, context: RenderContext): void;
   showPdfControls?: boolean;
   diagramOptions?: Pick<MarkdownDiagramServiceOptions, 'onEvent' | 'onOutput' | 'renderDot'>;
   diagramRun?(controller: MarkdownDiagramServiceController, context: RenderContext): () => void;
@@ -105,7 +106,8 @@ export function registerPdfRenderer(registry: RendererRegistry, client: NativeCl
   registry.registerLoader('pdf', async context => {
     const { createPdfAdapter } = await import('../renderers/pdf/adapter');
     const links = commands.links(client, context, () => interactive(context));
-    return createPdfAdapter({ showControls: observer?.showPdfControls, i18n: appI18n,
+    const observe = observer?.pdfStage;
+    return createPdfAdapter({ observe: observe && (event => observe(event, context)), showControls: observer?.showPdfControls, i18n: appI18n,
       onCurrentOutline: id => context.publish({ type: 'current-heading', id }),
       async onExternalLinkIntent(intent, signal) {
         signal.throwIfAborted();
