@@ -8,6 +8,8 @@ import type {
   AuthorizedRead, DocumentSource, RendererAdapter, RendererEvent, RendererFactory, RendererSurface,
 } from '../renderers/contracts';
 
+const INITIAL_PDF_RETRY_WINDOW_MS = 10_000;
+
 type Stamp = Readonly<{ documentId: DocumentId; generation: number }>;
 export type HostEvent = Stamp & (
   | Readonly<{ type: 'ready'; outline: readonly OutlineItem[] }>
@@ -94,7 +96,7 @@ export class RendererHost {
     this.advance(generation, entry.id);
     this.cancelPending();
     this.releaseCommitted();
-    return this.start(entry, generation, entry.viewState);
+    return this.start(entry, generation, entry.viewState, 'activate');
   }
 
   reload(entry: DocumentEntry, generation: number, candidate?: ReloadCandidate): Promise<void> {
@@ -103,7 +105,7 @@ export class RendererHost {
     this.advance(generation, entry.id);
     this.cancelPending();
     if (!retained) this.releaseCommitted();
-    return this.start(entry, generation, viewState, candidate);
+    return this.start(entry, generation, viewState, 'reload', candidate);
   }
   /** Prepare from an existing immutable candidate. Adopt only after full adapter
    * prepare/mount/restore succeeds; recheck selection again before surface swap. */
@@ -219,7 +221,36 @@ export class RendererHost {
     this.publishStatus(this.getPreviewStatus());
   }
 
-  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, candidate?: ReloadCandidate): Promise<void> {
+  private async openInitialPdf(run: RenderRun, open: () => Promise<AuthorizedRead>): Promise<AuthorizedRead> {
+    // Without a committed revision the watcher cannot recover a rejected first snapshot.
+    // Bound only the extra capture, counting time already spent on the original open.
+    const deadline = performance.now() + INITIAL_PDF_RETRY_WINDOW_MS;
+    try { return await open(); }
+    catch (cause) {
+      const remaining = deadline - performance.now();
+      if (!this.current(run) || this.committed || remaining <= 0 || !(cause instanceof ReaderFailure)
+        || cause.error.scope !== 'document' || cause.error.code !== 'FILE_CHANGED' || !cause.error.retryable) throw cause;
+
+      const { signal } = run.abort;
+      let stop!: () => void;
+      const stopped = new Promise<null>(resolve => { stop = () => resolve(null); });
+      const timer = setTimeout(stop, remaining);
+      signal.addEventListener('abort', stop, { once: true });
+      try {
+        const retry = open();
+        const read = await Promise.race([retry, stopped]);
+        if (read && performance.now() < deadline) return read;
+        // Native capture may finish after cancellation. Never publish its lease.
+        void retry.then(late => this.cleanupRead(late, run), () => {});
+        throw cause;
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', stop);
+      }
+    }
+  }
+
+  private async start(entry: DocumentEntry, generation: number, viewState: ViewState, mode: 'activate' | 'reload', candidate?: ReloadCandidate): Promise<void> {
     const run: RenderRun = { entry, generation, abort: new AbortController(), capabilitiesAbort: new AbortController(), restoreState: copyViewState(viewState),
       viewRevision: 0, notices: [], historyVersion: candidate?.historyVersion ?? undefined };
     this.pending = run;
@@ -228,7 +259,8 @@ export class RendererHost {
     if (candidate?.signal.aborted) run.abort.abort();
     try {
       if (entry.fileRef === null) throw new ReaderFailure(entry.lastError ?? readerError('FILE_NOT_FOUND', this.operationId(run), { retryable: true }));
-      const read = candidate?.read ?? await this.options.source.open(entry, { generation, signal: run.abort.signal, historyVersion: run.historyVersion });
+      const open = () => this.options.source.open(entry, { generation, signal: run.abort.signal, historyVersion: run.historyVersion });
+      const read = candidate?.read ?? await (mode === 'activate' && entry.kind === 'pdf' ? this.openInitialPdf(run, open) : open());
       if (!this.current(run)) {
         await this.cleanupRead(read, run);
         return;

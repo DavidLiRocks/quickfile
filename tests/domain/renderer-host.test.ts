@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { domRendererSurface, RendererHost, type HostEvent } from '../../src/app/renderer-host';
 import { defaultViewState, type DocumentEntry } from '../../src/domain/document';
 import type { ReaderError } from '../../src/domain/errors';
-import { readerError } from '../../src/domain/errors';
-import type { AuthorizedRead, RenderContext, RendererAdapter, RendererSurface } from '../../src/renderers/contracts';
+import { ReaderFailure, readerError } from '../../src/domain/errors';
+import type { AuthorizedRead, DocumentReadContext, RenderContext, RendererAdapter, RendererSurface } from '../../src/renderers/contracts';
 import { deferred, register, ticks } from './helpers';
 
 function read(entry: DocumentEntry): AuthorizedRead {
@@ -43,7 +43,7 @@ function harness(adapters = [adapter(), adapter(), adapter()]) {
     commit: vi.fn(container => { visible = container; }),
     remove: vi.fn(container => { if (visible === container) visible = null; }),
   };
-  const open = vi.fn(async (entry: DocumentEntry) => {
+  const open = vi.fn(async (entry: DocumentEntry, _context: DocumentReadContext) => {
     const authorized = read(entry); reads.push(authorized); return authorized;
   });
   const factory = vi.fn(() => adapters.shift()!);
@@ -51,6 +51,155 @@ function harness(adapters = [adapter(), adapter(), adapter()]) {
     onEvent: event => events.push(event), onDiagnostic: error => diagnostics.push(error) });
   return { host, entries, events, diagnostics, reads, surface, open, factory, get visible() { return visible; } };
 }
+
+describe('initial PDF snapshot recovery', () => {
+  const changed = () => new ReaderFailure(readerError('FILE_CHANGED', 'begin_document_read', { retryable: true }));
+  const pdf = (entry: DocumentEntry): DocumentEntry => ({ ...entry, kind: 'pdf', viewState: defaultViewState('pdf') });
+
+  it('recaptures once under the same activation before creating a single renderer', async () => {
+    const h = harness([adapter('pdf')]), entry = pdf(h.entries[0]);
+    h.open.mockRejectedValueOnce(changed());
+    await h.host.activate(entry, 1);
+    expect(h.open).toHaveBeenCalledTimes(2);
+    for (const [target, context] of h.open.mock.calls) {
+      expect(target).toBe(entry);
+      expect(context.generation).toBe(1);
+      expect(context.signal).toBe(h.open.mock.calls[0][1].signal);
+    }
+    expect(h.factory).toHaveBeenCalledOnce();
+    expect(h.events.map(event => event.type)).toEqual(['ready']);
+    await h.host.dispose();
+    expect(h.reads[0].dispose).toHaveBeenCalledOnce();
+  });
+
+  it('reports the second failure and leaves explicit reload usable', async () => {
+    const h = harness([adapter('pdf')]), entry = pdf(h.entries[0]);
+    h.open.mockRejectedValueOnce(changed()).mockRejectedValueOnce(changed());
+    await h.host.activate(entry, 1);
+    expect(h.open).toHaveBeenCalledTimes(2);
+    expect(h.factory).not.toHaveBeenCalled();
+    expect(h.events).toMatchObject([{ type: 'failed', retainedBody: false, error: { code: 'FILE_CHANGED', retryable: true } }]);
+    await h.host.reload(entry, 2);
+    expect(h.events.at(-1)).toMatchObject({ type: 'ready', generation: 2 });
+    await h.host.dispose();
+  });
+
+  it('checks the identity of the new lease and releases a mismatch', async () => {
+    const h = harness(), wrong = read(pdf(h.entries[1]));
+    h.open.mockRejectedValueOnce(changed()).mockResolvedValueOnce(wrong);
+    await h.host.activate(pdf(h.entries[0]), 1);
+    await h.host.dispose();
+    expect(h.factory).not.toHaveBeenCalled();
+    expect(wrong.dispose).toHaveBeenCalledOnce();
+    expect(h.events).toMatchObject([{ type: 'failed', error: { code: 'READ_CONTRACT' } }]);
+  });
+
+  it('reports a new permission error without retrying it or masking it as a change', async () => {
+    const h = harness();
+    h.open.mockRejectedValueOnce(changed()).mockRejectedValueOnce(new ReaderFailure(readerError('FILE_FORBIDDEN', 'begin_document_read')));
+    await h.host.activate(pdf(h.entries[0]), 1);
+    expect(h.open).toHaveBeenCalledTimes(2);
+    expect(h.events).toMatchObject([{ type: 'failed', error: { code: 'FILE_FORBIDDEN' } }]);
+    await h.host.dispose();
+  });
+
+  it.each(['FILE_FORBIDDEN', 'FILE_MISSING', 'FILE_REPLACED', 'FORMAT_INVALID', 'PAGE_LIMIT', 'CANCELLED'])(
+    'does not reopen on %s', async code => {
+      const h = harness();
+      h.open.mockRejectedValueOnce(new ReaderFailure(readerError(code, 'begin_document_read', { retryable: true })));
+      await h.host.activate(pdf(h.entries[0]), 1);
+      expect(h.open).toHaveBeenCalledOnce();
+      expect(h.events).toMatchObject([{ type: 'failed', error: { code } }]);
+      await h.host.dispose();
+    });
+
+  it('excludes non-PDF reads, non-retryable changes and failures after lease acquisition', async () => {
+    const renderer = adapter('pdf'), h = harness([renderer]);
+    h.open.mockRejectedValueOnce(changed()).mockRejectedValueOnce(new ReaderFailure(readerError('FILE_CHANGED', 'begin_document_read')));
+    await h.host.activate(h.entries[0], 1);
+    await h.host.activate(pdf(h.entries[1]), 2);
+    renderer.prepare.mockRejectedValueOnce(changed());
+    await h.host.activate(pdf(h.entries[2]), 3);
+    await h.host.dispose();
+    expect(h.open).toHaveBeenCalledTimes(3);
+    expect(h.factory).toHaveBeenCalledOnce();
+    expect(h.reads[0].dispose).toHaveBeenCalledOnce();
+    expect(h.events.map(event => event.type)).toEqual(['failed', 'failed', 'failed']);
+  });
+
+  it('never recaptures a reload or historical selection over the committed PDF', async () => {
+    const h = harness([adapter('pdf')]), entry = pdf(h.entries[0]);
+    await h.host.activate(entry, 1);
+    const original = h.visible;
+    h.open.mockRejectedValue(changed());
+    await h.host.reload(entry, 2);
+    await expect(h.host.reload(entry, 3, { historyVersion: 1, signal: new AbortController().signal,
+      beforeCommit: async () => {} })).rejects.toMatchObject({ error: { code: 'FILE_CHANGED' } });
+    expect(h.open).toHaveBeenCalledTimes(3);
+    expect(h.visible).toBe(original);
+    await h.host.dispose();
+  });
+
+  it('does not retry an explicit reload even without a committed body', async () => {
+    const h = harness(), entry = pdf(h.entries[0]);
+    h.open.mockRejectedValue(changed());
+    await h.host.reload(entry, 1);
+    expect(h.open).toHaveBeenCalledOnce();
+    expect(h.events).toMatchObject([{ type: 'failed', retainedBody: false, error: { code: 'FILE_CHANGED' } }]);
+    await h.host.dispose();
+  });
+
+  it('does not start a new capture when the first one has used the retry budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness(), first = deferred<AuthorizedRead>();
+      h.open.mockImplementationOnce(() => first.promise);
+      const opening = h.host.activate(pdf(h.entries[0]), 1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      first.reject(changed()); await opening;
+      expect(h.open).toHaveBeenCalledOnce();
+      expect(h.events).toMatchObject([{ type: 'failed', error: { code: 'FILE_CHANGED' } }]);
+      await h.host.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('does not start a second capture after a switch while the first is pending', async () => {
+    const h = harness(), first = deferred<AuthorizedRead>();
+    h.open.mockImplementationOnce(() => first.promise);
+    const opening = h.host.activate(pdf(h.entries[0]), 1);
+    await h.host.activate(h.entries[1], 2);
+    first.reject(changed()); await opening;
+    expect(h.open).toHaveBeenCalledTimes(2);
+    expect(h.events).toMatchObject([{ type: 'ready', generation: 2 }]);
+    await h.host.dispose();
+  });
+
+  it.each(['switch', 'reload', 'close', 'timeout'])('reclaims a late retry lease after %s', async action => {
+    vi.useFakeTimers();
+    try {
+      const h = harness([adapter(action === 'reload' ? 'pdf' : 'markdown')]), entry = pdf(h.entries[0]), late = deferred<AuthorizedRead>();
+      const first = deferred<AuthorizedRead>();
+      h.open.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => late.promise);
+      const opening = h.host.activate(entry, 1);
+      await vi.advanceTimersByTimeAsync(9_000);
+      first.reject(changed()); await ticks();
+      expect(h.open).toHaveBeenCalledTimes(2);
+      if (action === 'switch') await h.host.activate(h.entries[1], 2);
+      else if (action === 'reload') await h.host.reload(entry, 2);
+      else if (action === 'close') await h.host.cancelInitialPdf();
+      else await vi.advanceTimersByTimeAsync(1_000);
+      await opening;
+      expect(h.open.mock.calls[1][1].signal.aborted).toBe(true);
+      const lease = read(entry);
+      late.resolve(lease); await ticks();
+      expect(lease.dispose).toHaveBeenCalledOnce();
+      expect(h.events).toMatchObject(action === 'switch' || action === 'reload' ? [{ type: 'ready', generation: 2 }]
+        : action === 'close' ? [] : [{ type: 'failed', error: { code: 'FILE_CHANGED', retryable: true } }]);
+      expect(vi.getTimerCount()).toBe(0);
+      await h.host.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+});
 
 describe('RendererHost generations and ownership', () => {
   it('cancels an initial PDF before a delayed read returns and releases its late lease once', async () => {
