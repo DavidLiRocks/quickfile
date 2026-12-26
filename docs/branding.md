@@ -14,7 +14,8 @@ and the supplied ZIP's identity.
 | macOS application and Dock | `QuickFile-icon.png` over `assets/brand/icon-background.png` | `src-tauri/icons/icon.icns` |
 | Update window and other native platform icons | Transparent document master | `assets/brand/app-icon.png`, `src-tauri/icons/` |
 | Quick Look extension identity | Same native application icon | Bundled `Resources/QuickFile.icns` |
-| Sidebar and empty reading workspace | Small standalone mark with live theme-aware text | `src/assets/brand/mark-64.png`, `mark-192.png` |
+| Sidebar | Small standalone mark with live theme-aware text | `src/assets/brand/mark-64.png` |
+| Empty reading workspace and macOS About panel | Transparent document mark at 64 pt | `src/assets/brand/mark-192.png` |
 | Browser favicon and touch icon | Simplified `QuickFile-favicon.png` | `public/favicon.ico`, `favicon-32.png`, `apple-touch-icon.png` |
 | English/Chinese README | Banner with product name and tagline | `docs/assets/brand/banner.png` |
 | Documentation index | Horizontal logo | `docs/assets/brand/logo.png` |
@@ -84,6 +85,12 @@ transparent corners and a centered rounded tile on both light and dark backgroun
 The comparison shows the 128 px and 32 px images decoded from the ICNS. Tauri
 embeds the ICNS in the development executable, so the macOS build script tracks
 it as an input to rebuild that executable when the icon changes.
+
+Choose **QuickFile → About QuickFile** in both a development build and a bundled
+app. The panel should show the same transparent mark as the empty workspace,
+not a generic folder or the Dock tile. AppKit supplies the name and version.
+
+![QuickFile's native About panel with the blue document mark](assets/brand/macos-about.png)
 
 ### Previous gradient rollout
 
