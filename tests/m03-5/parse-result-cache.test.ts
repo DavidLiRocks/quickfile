@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BufferStore } from '../../src/editor/buffers';
 import { canonicalParsed, chargedBytes, copyDiagram, copyOutline, MarkdownParseResultCache, MARKDOWN_PARSER_EPOCH, PARSE_CACHE_LIMITS, parseResultKey } from '../../src/renderers/markdown/parse-result-cache';
 import type { ParsedMarkdown } from '../../src/renderers/markdown/model';
+import { parseMarkdownBytes } from '../../src/renderers/markdown/parser';
 
 const key = (documentId = 'doc', revision = 0, baseVersion = 'base0') => ({ parserEpoch: MARKDOWN_PARSER_EPOCH, documentId, revision, baseVersion });
 const signal = () => new AbortController().signal;
@@ -60,6 +61,103 @@ describe('production bounded pure Markdown parse cache', () => {
     expect(cache.lookup(key(), 'x', s)).toBeUndefined();
     expect(cache.retainedCharge).toBe(0);
   });
+  it('rebuilds a long Worker report with identical block IDs, references, diagrams and math', () => {
+    const text = '# Report\n\n' + ('Repeated **text** 检查 <small>inline</small> ' + 'word '.repeat(220) + '\n\n').repeat(800)
+      + '## Details\n\n[reference][r] ![local](image.png)\n\n[r]: target.md\n\n```mermaid\ngraph TD;A-->B\n```\n\n$x^2$\n';
+    const model = canonicalParsed(parseMarkdownBytes(new TextEncoder().encode(text).buffer), true);
+    const cache = new MarkdownParseResultCache(), s = signal();
+    expect(cache.admit(key(), text, model, s)).toBe(true);
+    expect(cache.retainedCharge).toBeGreaterThan(0);
+    expect(cache.retainedCharge).toBeLessThanOrEqual(PARSE_CACHE_LIMITS.entryBytes);
+    const hit = cache.lookup(key(), text, s)!;
+    expect(hit).not.toBe(model);
+    expect(hit).toEqual(model);
+    expect(Object.isFrozen(hit.blocks[0].source)).toBe(true);
+    expect(cache.lookup(key(), text.replace('inline', 'INLINE'), s)).toBeUndefined();
+    expect(cache.retainedCharge).toBe(0);
+  });
+  it('charges the encoded index in the same byte budget as small models, including multibyte text', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const wide = '字'.repeat(270_000);
+    expect(cache.admit(key(), wide, canonicalParsed(parsed(wide), true), s)).toBe(false);
+    const text = 'x'.repeat(460_000), model = canonicalParsed(parsed(text), true);
+    const small = 's'.repeat(150_000);
+    expect(cache.admit(key('small'), small, parsed(small), s)).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      expect(cache.admit(key(String(i)), text, model, s)).toBe(true);
+      expect(cache.retainedCharge).toBeLessThanOrEqual(PARSE_CACHE_LIMITS.bytes);
+      expect(cache.lookup(key('small'), small, s)).toBeDefined();
+    }
+    expect(cache.size).toBeLessThan(21);
+    expect(cache.lookup(key('0'), text, s)).toBeUndefined();
+    expect(cache.lookup(key('19'), text, s)).toEqual(model);
+  });
+  it('checks the full version and source even for identical names and equal-length edits in indexed reports', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const text = ('Repeated paragraph. '.repeat(100) + '\n\n').repeat(150);
+    const model = canonicalParsed(parseMarkdownBytes(new TextEncoder().encode(text).buffer), true);
+    const original = key('a/report.md');
+    for (const changed of [key('b/report.md'), key(original.documentId, 1), key(original.documentId, 0, 'new-disk'),
+      { ...original, parserEpoch: 'old' }]) {
+      expect(cache.admit(original, text, model, s)).toBe(true);
+      expect(cache.lookup(changed, text, s)).toBeUndefined();
+    }
+    expect(cache.admit(original, text, model, s)).toBe(true);
+    expect(cache.lookup(original, text.slice(0, -1) + '!', s)).toBeUndefined();
+    expect(cache.size).toBe(0);
+    expect(cache.admit(original, text, canonicalParsed(structuredClone(model)), s)).toBe(false);
+  });
+  it('compares every indexed code unit, including empty lines, separators and the exact end', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const line = '长文🙂\r\n';
+    const text = '\n' + line.repeat(45_000) + '\n\n';
+    const model = canonicalParsed({ ...parsed(text), chunks: ['<p>长文🙂</p>'] }, true);
+    for (const changed of [
+      text.slice(1), text + '\n', text.slice(0, -1), text.replace('\r\n', '\n\r'),
+      text.slice(0, -line.length - 2) + '长文🙃\r\n\n\n', text.slice(0, -2) + 'x\n',
+    ]) {
+      expect(cache.admit(key(), text, model, s)).toBe(true);
+      expect(cache.lookup(key(), text, s)).toEqual(model);
+      expect(cache.lookup(key(), changed, s)).toBeUndefined();
+      expect(cache.retainedCharge).toBe(0);
+    }
+  });
+  it('stops indexing before reading chunks that cannot fit, and retires the old revision', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const text = 'x'.repeat(PARSE_CACHE_LIMITS.entryBytes);
+    for (const chunks of [['<p>large source</p>'], Array<string>(24_000).fill('<p>dense</p>')]) {
+      const source = chunks.length === 1 ? text : 'repeated line\n'.repeat(20_000);
+      let reads = 0;
+      Object.defineProperty(chunks, 0, { enumerable: true, get() { reads++; return '<p>first</p>'; } });
+      const model = canonicalParsed({ ...parsed(source), chunks }, true);
+      reads = 0;
+      expect(cache.admit(key(), 'x', parsed(), s)).toBe(true);
+      expect(cache.admit(key('doc', 1), source, model, s)).toBe(false);
+      expect(reads).toBe(0);
+      expect(cache.lookup(key(), 'x', s)).toBeUndefined();
+      expect(cache.retainedCharge).toBe(0);
+    }
+  });
+  it('shares LRU, idle trim and cancellation with indexed entries and rejects an oversized replacement', () => {
+    const cache = new MarkdownParseResultCache(), s = signal();
+    const text = ('Repeated paragraph. '.repeat(100) + '\n\n').repeat(150);
+    const model = canonicalParsed(parseMarkdownBytes(new TextEncoder().encode(text).buffer), true);
+    for (const id of ['last', 'a', 'b', 'c']) expect(cache.admit(key(id), text, model, s)).toBe(true);
+    const trim = cache.prepareIdleTrim(['c']);
+    for (const id of ['a', 'b', 'c']) expect(cache.lookup(key(id), text, s)?.text).toBe(text);
+    trim();
+    expect(cache.size).toBe(3);
+    expect(cache.lookup(key('last'), text, s)).toBeUndefined();
+    const stopped = new AbortController(); stopped.abort();
+    expect(() => cache.lookup(key('a'), text, stopped.signal)).toThrowError(DOMException);
+    expect(() => cache.admit(key('d'), text, model, stopped.signal)).toThrowError(DOMException);
+    const large = 'x'.repeat(600_000);
+    expect(cache.admit(key('a', 1), large, canonicalParsed(parsed(large), true), s)).toBe(false);
+    expect(cache.lookup(key('a'), text, s)).toBeUndefined();
+    expect(cache.size).toBe(2);
+    cache.dispose();
+    expect(cache.retainedCharge).toBe(0);
+  });
   it('abort/late admission/dispose are bounded and retain no late data', () => {
     const cache = new MarkdownParseResultCache(), abort = new AbortController(); abort.abort();
     expect(() => cache.admit(key(), 'x', parsed(), abort.signal)).toThrowError(DOMException);
@@ -73,6 +171,17 @@ describe('production bounded pure Markdown parse cache', () => {
     const outline = copyOutline(owned.outline), diagram = copyDiagram(owned.diagrams[0]); (outline[0].target as { sourceLine: number }).sourceLine = 99; (outline[0].children[0] as { label: string }).label = 'mutated'; diagram.source = 'mutated';
     expect(owned.outline[0].target).toMatchObject({ sourceLine: 0 }); expect(owned.outline[0].children[0].label).toBe('N'); expect(owned.diagrams[0].source).toBe('graph TD;A-->B');
     const transferred = parsed(); expect(canonicalParsed(transferred, true)).toBe(transferred); expect(Object.isFrozen(transferred)).toBe(true);
+  });
+  it('charges each shared branch but rejects ancestor cycles and excessive depth', () => {
+    const shared = Object.freeze({ label: 'shared', lines: [1, 2] });
+    expect(chargedBytes([shared, shared])).toBe(chargedBytes([]) + 2 * (8 + chargedBytes(shared)));
+    const ancestor: unknown[] = [shared];
+    ancestor.push({ nested: [shared, ancestor] });
+    expect(() => chargedBytes(ancestor)).toThrow(/PARSE_CACHE_NON_PLAIN/);
+    let nested: unknown = {};
+    for (let i = 0; i < 64; i++) nested = [nested];
+    expect(chargedBytes(nested)).toBe(64 + 64 * (64 + 8));
+    expect(() => chargedBytes([nested])).toThrow(/PARSE_CACHE_DEPTH/);
   });
   it('nonplain/cyclic graphs are refused, not retained or silently undercharged', () => {
     expect(() => chargedBytes({ lease: new Map() })).toThrow(/NON_PLAIN/); const cycle: { self?: object } = {}; cycle.self = cycle; expect(() => chargedBytes(cycle)).toThrow(/NON_PLAIN/);
