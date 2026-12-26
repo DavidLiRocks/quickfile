@@ -128,6 +128,39 @@ test('dense Markdown commits the whole document, searches across windows and swi
   await expect(page.locator('[data-qf-search-overlay]')).toHaveCount(0);
 });
 
+test('dense sanitizer batches preserve accessible siblings and copy the entire committed body', async ({ page }) => {
+  await page.goto('/tests/product-editing/fixture.html?locale=en');
+  await page.waitForFunction(() => !!window.productTest);
+  await page.evaluate(text => {
+    // Capture the real toolbar payload without writing the system clipboard.
+    const expected = text.replace(/^#+ |^- /gm, '').replaceAll('**', '').replaceAll('[link](#stress-test)', 'link');
+    const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async write([item]: ClipboardItem[]) {
+        const plain = await (await item.getType('text/plain')).text();
+        const rich = await (await item.getType('text/html')).text();
+        document.body.dataset.copyComplete = String(normalize(plain) === normalize(expected) &&
+          (rich.match(/<\/ul><h2>/g) ?? []).length === 1748 &&
+          (rich.match(/<a>link<\/a>/g) ?? []).length === 1749 &&
+          rich.includes('<strong>the result</strong>') && rich.endsWith('<p>EndBlock</p>') &&
+          !/data-qf-|href=|style=/.test(rich));
+      },
+    } });
+    window.productTest.update('md', text);
+    return window.productTest.open(['md']);
+  }, denseMarkdown());
+  const article = page.locator('.rw-preview-root > div:not([inert]) .qf-md-preview-content');
+  await expect(article.getByRole('heading', { level: 2 })).toHaveCount(1749, { timeout: 12_000 });
+  for (const section of [2, 875, 1749]) {
+    await expect(article.getByRole('heading', { level: 2 }).nth(section - 1)).toHaveAccessibleName('Section ' + section);
+    await expect(article.getByRole('list').nth(section - 2).getByRole('link')).toHaveAccessibleName('link');
+  }
+  await page.locator('.rw-toolbar').getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Copy Rich Text', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copy-complete', 'true');
+  await expect(page.locator('.rw-copy-measure')).toHaveCount(0);
+});
+
 test('the table viewport that takes a compact document to 50,001 nodes still triggers full source fallback', async ({ page }) => {
   // The worker charges 12,431 four-node paragraphs, 256 wrappers and 20
   // table nodes. The sanitized table needs one more node for its scroller.

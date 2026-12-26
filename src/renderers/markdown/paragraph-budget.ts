@@ -13,14 +13,21 @@ function nodes(html: string): number {
 // markup. No attributes, links, resources, nested tags or layout-sensitive runs.
 export const simpleParagraph = /^<p data-qf-node="(qf-md-paragraph-[a-z0-9]+-\d+)">([^<]*<(strong|em|s|mark)>[^<]+<\/\3>[^<]*)<\/p>$/;
 
+// Only join complete, independent siblings. Never let the HTML parser carry
+// an open tag or formatting context from one Markdown block into another.
+const plainHeading = /^<(h[1-6]) data-qf-node="qf-md-heading-[a-z0-9]+-\d+">[^<]*<\/\1>$/;
+const flatList = /^<([ou]l) data-qf-node="qf-md-list-[a-z0-9]+-\d+">(?:<li>[^<]*(?:<a data-qf-resource="r\d+">[^<]*<\/a>[^<]*)*<\/li>)+<\/\1>$/;
+
 /** Keep the ordinary parser output until it would exceed the document cap.
  * Then account for the compact representation from the beginning, including
  * every wrapper in every pool. Never reset the budget between sections. */
 export class ParagraphBudget {
   private total = 0;
   private groups?: Map<string, number[]>;
+  private batchSize = 0;
 
-  private charge(html: string, index: number): void {
+  private compact(chunks: string[], index: number, input: string): number {
+    const html = withoutSeparators(input);
     const key = simpleParagraph.exec(html)?.[2];
     let count = nodes(html);
     if (key) {
@@ -31,6 +38,18 @@ export class ParagraphBudget {
     }
     this.total += count;
     if (this.total > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
+
+    // DOMPurify creates a temporary document for each call. Share that cost
+    // across small siblings without changing their charges, IDs or DOM order.
+    const batchable = html.length <= 2048 && (plainHeading.test(html) || flatList.test(html));
+    if (batchable && this.batchSize > 0 && this.batchSize < 16 && chunks[index - 1].length + html.length <= 2048) {
+      chunks[index - 1] += html;
+      this.batchSize++;
+      return index;
+    }
+    this.batchSize = batchable ? 1 : 0;
+    chunks[index] = html;
+    return index + 1;
   }
 
   add(chunks: string[], html: string): void {
@@ -39,14 +58,12 @@ export class ParagraphBudget {
       if (this.total <= LIMITS.renderedNodes) { chunks.push(html); return; }
       this.groups = new Map();
       this.total = 0;
-      for (let i = 0; i < chunks.length; i++) {
-        chunks[i] = withoutSeparators(chunks[i]);
-        this.charge(chunks[i], i);
-      }
+      // Compact in place. Window indices refer to the output slots.
+      let write = 0;
+      for (const chunk of chunks) write = this.compact(chunks, write, chunk);
+      chunks.length = write;
     }
-    html = withoutSeparators(html);
-    this.charge(html, chunks.length);
-    chunks.push(html);
+    this.compact(chunks, chunks.length, html);
   }
 
   finish(result: ParsedMarkdown): void {
