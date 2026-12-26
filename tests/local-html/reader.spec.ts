@@ -57,6 +57,36 @@ test.describe('isolated local applications', () => {
     await button.press('Enter');
     await expect.poll(() => page.evaluate(() => window.localHtml.prints.length)).toBe(2);
   });
+  test('interactive reports can read inert JSON and update the title before and after refresh', async ({ page }) => {
+    const data = JSON.stringify({ rows: ['中文 & <em>text</em> <!-- note -->', 'second', '数'.repeat(100_000)] });
+    const source = `<head><script type="application/json" id="dataset" onload="ignored()">${data}</script></head>
+      <h1 id="title">Report</h1><h2 data-qf-heading-title>Other</h2><button>Next</button>
+      <script>
+        const rows = JSON.parse(document.getElementById('dataset').textContent).rows;
+        const heading = document.getElementById('title');
+        heading.textContent = rows[0];
+        document.querySelector('button').onclick = () => {
+          heading.textContent = rows[1] + JSON.parse(document.getElementById('extra').textContent).suffix;
+        };
+      </script>
+      <script id="extra" type="application/json">{"suffix":"!"}</script>
+      <script id="close" type="application/json">[]</script>`;
+    const frame = page.frameLocator('#preview iframe');
+    await page.evaluate(text => window.localHtml.open(text, true), source);
+    for (const reload of [false, true]) {
+      if (reload) await page.evaluate(() => window.localHtml.reload());
+      await expect(frame.locator('h1#title')).toHaveText('中文 & <em>text</em> <!-- note -->');
+      await expect(frame.locator('head script#dataset[type="application/json"]')).toHaveCount(1);
+      expect(await frame.locator('#dataset').evaluate(node => JSON.parse(node.textContent!).rows[2] === '数'.repeat(100_000))).toBe(true);
+      await expect(frame.locator('#dataset[onload], #dataset[src], em, #close, h2#title, [data-qf-heading-title], [data-qf-json]')).toHaveCount(0);
+      await frame.getByRole('button', { name: 'Next' }).click();
+      await expect(frame.locator('h1')).toHaveText('second!');
+    }
+    await page.evaluate(text => window.localHtml.open(text, false), source);
+    await expect(frame.locator('h1')).toHaveText('Report');
+    await expect(frame.locator('#dataset, #extra, #title, script[type="application/json"]')).toHaveCount(0);
+    await expect(frame.getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
   test('reports can initialize progress and bind dialog controls before drawing a calculation', async ({ page }) => {
     const source = '<progress max="10" value="1"></progress><output></output>' +
       '<dialog><button id="cancel" data-qf-dialog-close>Cancel</button><button id="close">Close</button></dialog>' +

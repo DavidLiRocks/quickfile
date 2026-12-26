@@ -24,6 +24,8 @@ export interface HtmlDocument {
   readonly localScripts?: readonly HtmlLocalScript[];
   /** UTF-8 sources served by the page lease as __qf_inline_<index>.js. */
   readonly inlineScripts?: readonly string[];
+  /** Named, inert data blocks kept out of the executable script list. */
+  readonly jsonBlocks?: readonly { readonly id: string; readonly text: string }[];
   readonly hasEventHandlers?: true;
   readonly hasRemoteResources?: true;
   readonly html: string;

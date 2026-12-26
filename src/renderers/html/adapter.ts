@@ -18,6 +18,15 @@ import { packagedPreviewScript, usesWindowsPreviewRuntime } from '../preview-run
 
 const packagedStaticBridge = packagedPreviewScript('staticHtml');
 
+function scriptMarkers(doc: Document, name: 'data-qf-script' | 'data-qf-json', count: number) {
+  const markers = doc.querySelectorAll(`template[${name}]`);
+  if (markers.length !== count) throw new Error('HTML_SCRIPT_FAILED');
+  for (const [index, marker] of markers.entries()) {
+    if (marker.getAttribute(name) !== String(index)) throw new Error('HTML_SCRIPT_FAILED');
+  }
+  return markers;
+}
+
 function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { task.catch(() => {}); reject(abortHtml()); return; }
@@ -98,12 +107,24 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
     if (usesScriptedPage()) {
       const doc = new DOMParser().parseFromString(safe, 'text/html');
       presentation = !!presentationSlides(doc);
-      const markers = doc.querySelectorAll('template[data-qf-script]');
+      if (allowScripts && parsed!.jsonBlocks) {
+        const blocks = parsed!.jsonBlocks;
+        const placeholders = scriptMarkers(doc, 'data-qf-json', blocks.length);
+        for (const [index, { id, text }] of blocks.entries()) {
+          const marker = placeholders[index];
+          // "dataset" is a common JSON block ID but also a property of form elements.
+          if (id !== 'dataset' && !DOMPurify.isValidAttribute('script', 'id', id)) { marker.remove(); continue; }
+          const block = doc.createElement('script');
+          block.type = 'application/json';
+          block.id = id;
+          block.textContent = text;
+          marker.replaceWith(block);
+        }
+      }
       const scripts = parsed!.localScripts ?? [];
-      if (markers.length !== scripts.length) throw new Error('HTML_SCRIPT_FAILED');
+      const markers = scriptMarkers(doc, 'data-qf-script', scripts.length);
       for (const [index, source] of scripts.entries()) {
         const marker = markers[index];
-        if (marker.getAttribute('data-qf-script') !== String(index)) throw new Error('HTML_SCRIPT_FAILED');
         const script = doc.createElement('script'); script.src = source.reference;
         if (source.integrity) script.integrity = source.integrity;
         if (source.anonymous) script.crossOrigin = 'anonymous';
@@ -115,6 +136,10 @@ export function createHtmlAdapter(options: HtmlAdapterOptions = {}): RendererAda
       }
       // These attributes are inert through both sanitizers. Restore them only in
       // the detached document that will be served inside the opaque preview.
+      if (allowScripts) for (const heading of doc.querySelectorAll(':is(h1,h2,h3,h4,h5,h6)[data-qf-heading-title]')) {
+        heading.id = 'title';
+        heading.removeAttribute('data-qf-heading-title');
+      }
       if (allowScripts) for (const button of doc.querySelectorAll('dialog > button[data-qf-dialog-close]')) {
         button.id = 'close';
         button.removeAttribute('data-qf-dialog-close');
