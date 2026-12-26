@@ -20,7 +20,7 @@ import type { PreviewStamp } from '../../formatters/contracts';
 import type { PreviewSearchTarget } from '../../search/contracts';
 import { createDomPreviewSearchTarget } from '../../search/dom-target';
 import { I18nService } from '../../i18n/service';
-import { canonicalParsed, copyDiagram, copyOutline, parseResultKey } from './parse-result-cache';
+import { canonicalParsed, copyDiagram, copyOutline, parseResultKey, type DiagramOutputs } from './parse-result-cache';
 export { MarkdownParseResultCache } from './parse-result-cache';
 
 type MarkdownState = Extract<ViewState, { kind: 'markdown' }>;
@@ -48,6 +48,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   private searchTarget?: PreviewSearchTarget;
   private interactive = true;
   private parsed?: ParsedMarkdown;
+  private diagramOutputs?: DiagramOutputs;
   private parser?: ReturnType<typeof createMarkdownWorkerParser>;
   private readonly abort = new AbortController();
   private disposed = false;
@@ -134,12 +135,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     const bytes = new TextEncoder().encode(input.snapshot.text);
     assertDocumentSize('markdown', bytes.byteLength, this.operationId());
     const key = parseResultKey(input.snapshot), cache = this.options.parseResultCache;
-    const cached = key && cache?.lookup(key, input.snapshot.text, this.abort.signal);
+    const cached = key && cache?.lookupPreview(key, input.snapshot.text, this.abort.signal);
     this.check();
-    if (cached) { this.parsed = cached; return; }
+    if (cached) { this.parsed = cached.parsed; this.diagramOutputs = cached.outputs; return; }
     await this.parse(bytes.buffer);
     this.check();
-    if (key && this.parsed) cache?.admit(key, input.snapshot.text, this.parsed, this.abort.signal);
+    if (key && this.parsed) this.diagramOutputs = cache?.admitPreview(key, input.snapshot.text, this.parsed, this.abort.signal);
   }
   setInteractive(enabled: boolean): void {
     this.interactive = enabled;
@@ -319,7 +320,7 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
     this.navigationTarget = undefined;
     if (this.frame) cancelAnimationFrame(this.frame); this.frame = 0;
     this.root?.remove(); this.nodes.clear(); this.links.clear(); this.diagramHandles.clear();
-    this.parsed = undefined; this.input = undefined; this.context = undefined;
+    this.parsed = undefined; this.diagramOutputs = undefined; this.input = undefined; this.context = undefined;
     this.root = undefined; this.body = undefined; this.source = undefined; this.preview = undefined; this.content = undefined;
     this.sourceViewport = undefined; this.sourceText = undefined; this.gutter = undefined; this.syncInput = undefined; this.divider = undefined;
     this.map = new BlockMap([], this.lineHeight, 0, 0); this.headingPositions = []; this.decodedNodes.clear();
@@ -688,11 +689,12 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
   }
   private startDiagrams(): void {
     const service = this.options.diagrams; if (!service) return;
+    const outputs = this.options.createParser ? undefined : this.diagramOutputs;
     for (const placeholder of this.parsed!.diagrams) {
       const element = this.nodes.get(placeholder.id); if (!element) continue;
       void Promise.resolve().then(async () => {
         this.check(); const handle = await service.attach(copyDiagram(placeholder), element, {
-          documentId: this.context!.documentId, generation: this.context!.generation, signal: this.abort.signal,
+          documentId: this.context!.documentId, generation: this.context!.generation, signal: this.abort.signal, outputs,
           layoutChanged: () => this.invalidateLayout(), reserveDecodedNodes: count => this.reserve(placeholder.id, count),
         });
         this.own(() => handle.dispose()); this.check(); this.diagramHandles.set(placeholder.id, handle);

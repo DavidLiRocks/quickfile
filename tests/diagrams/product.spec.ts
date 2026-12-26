@@ -439,7 +439,7 @@ test('output observer ignores cancelled generations, attempts and callbacks inva
   await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n Current-->B'));
   await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'Late old generation' })); await calls(page, 2);
   const block = page.locator('.qf-diagram');
-  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await block.getByRole('button', { name: english['diagram.source'] }).click(); await block.getByRole('button', { name: english['diagram.rendered'] }).click();
   await page.evaluate(() => window.diagramFixture.resolve(1, { label: 'Late old attempt' })); await calls(page, 3);
   expect((await page.evaluate(() => window.diagramFixture.observation())).count).toBe(0);
   await page.evaluate(() => window.diagramFixture.resolve(2, { label: 'Current commit' }));
@@ -480,12 +480,12 @@ test('synchronous attach leaves Markdown mount responsive, and old generations c
 test('source cancellation and retries stamp attempts, discarding both late successes and late errors', async ({ page }) => {
   await open(page, true); await page.evaluate(values => window.diagramFixture.direct(values), definitions('flowchart LR\n A-->B'));
   await calls(page, 1); const block = page.locator('.qf-diagram');
-  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await block.getByRole('button', { name: english['diagram.source'] }).click(); await block.getByRole('button', { name: english['diagram.rendered'] }).click();
   await page.evaluate(() => window.diagramFixture.resolve(0, { label: 'STALE ATTEMPT' })); await calls(page, 2);
   await page.evaluate(() => window.diagramFixture.reject(1, 'DOT_HARD_TIMEOUT'));
-  await expect(block).toHaveAttribute('data-diagram-state', 'error'); await expect(block).toContainText('3 秒');
-  await block.getByRole('button', { name: /重试图表/ }).click(); await calls(page, 3);
-  await block.getByRole('button', { name: /查看源码/ }).click(); await block.getByRole('button', { name: /返回图表/ }).click();
+  await expect(block).toHaveAttribute('data-diagram-state', 'error'); await expect(block).toContainText(english['error.dot_hard_timeout']);
+  await block.getByRole('button', { name: english['common.retry'] }).click(); await calls(page, 3);
+  await block.getByRole('button', { name: english['diagram.source'] }).click(); await block.getByRole('button', { name: english['diagram.rendered'] }).click();
   await page.evaluate(() => window.diagramFixture.reject(2, 'LATE ERROR')); await calls(page, 4);
   await page.evaluate(() => window.diagramFixture.resolve(3, { label: 'FINAL ATTEMPT' }));
   await expect(block).toHaveAttribute('data-diagram-state', 'ready'); expect(await svg(page, 0)).toContain('FINAL ATTEMPT');
@@ -506,7 +506,7 @@ test('presentation cleans untrusted SVG again and charges actual decoded nodes b
   await page.evaluate(values => window.diagramFixture.direct(values, 100), definitions('flowchart LR\n Budget-->B'));
   await calls(page, 2); await page.evaluate(() => window.diagramFixture.resolve(1, { raw: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80">${'<path d="M0 0L2 2"/>'.repeat(120)}</svg>` }));
   await expect(page.locator('.qf-diagram')).toHaveAttribute('data-diagram-state', 'error');
-  await expect(page.locator('.qf-diagram')).toContainText('文档的解码节点预算'); expect((await stats(page)).created).toBe(created);
+  await expect(page.locator('.qf-diagram')).toContainText(english['error.diagram_document_node_limit']); expect((await stats(page)).created).toBe(created);
 });
 
 test('SVG byte/node overflow stays local, and explicit navigation promotes an offscreen task', async ({ page }) => {
@@ -539,6 +539,8 @@ test('scrolling away during image decode cancels its lease without a false error
   await page.waitForFunction(() => (window as any).decodeStarted);
   await page.evaluate(() => window.diagramFixture.prioritize(29)); await reveal(page, 29); await calls(page, 2);
   expect((await stats(page)).fakeCalls[1]!.source).toContain('[29]');
+  // The first lease must already be gone while its decoder is still unresolved.
+  expect(await stats(page)).toMatchObject({ created: 1, revoked: 1, images: 0, decodedNodes: 0, estimatedPixels: 0 });
   await page.evaluate(() => { (window as any).releaseDecode(); window.diagramFixture.resolve(1); });
   await expect(page.locator('.qf-diagram').nth(29)).toHaveAttribute('data-diagram-state', 'ready');
   await expect(page.locator('.qf-diagram').first()).toHaveAttribute('data-diagram-state', 'pending');
