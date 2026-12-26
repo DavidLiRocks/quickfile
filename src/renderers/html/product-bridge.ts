@@ -10,6 +10,7 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
   const clamp = (n: number) => Math.max(0, Math.min(1, n));
   const anchors = [...document.querySelectorAll<HTMLElement>('[data-qf-anchor]')];
   const byId = new Map(anchors.map(element => [element.dataset.qfAnchor!, element]));
+  const inOutline = (element: HTMLElement) => element.dataset.qfHeading === '';
   const visible = (element: Element) => {
     // Do this before geometry reads: measuring skipped details descendants can
     // force expensive layout and may expose cached, non-painted rectangles.
@@ -58,12 +59,12 @@ export function runHtmlBridge(config: BridgeConfig, validate: typeof validHtmlEn
     const list = points(); let current: typeof list[number] | undefined, index = -1; let headingId: string | null = null;
     for (let i = 0; i < list.length; i++) if (list[i].top <= scrollY + 1) {
       current = list[i]; index = i;
-      if (current.element.hasAttribute('data-qf-heading')) headingId = current.element.dataset.qfAnchor!;
+      if (inOutline(current.element)) headingId = current.element.dataset.qfAnchor!;
     }
-    if (requested?.hasAttribute('data-qf-heading') && visible(requested)) headingId = requested.dataset.qfAnchor!;
+    if (requested && inOutline(requested) && visible(requested)) headingId = requested.dataset.qfAnchor!;
     // Author margins can put the first heading below y=0; the initial outline
     // should still identify the first section without changing the HTML layout.
-    headingId ??= list.find(point => point.element.hasAttribute('data-qf-heading'))?.element.dataset.qfAnchor ?? null;
+    headingId ??= list.find(point => inOutline(point.element))?.element.dataset.qfAnchor ?? null;
     const end = index >= 0 ? list.slice(index + 1).find(point => point.top > current!.top)?.top ?? document.documentElement.scrollHeight : 1;
     reading = { anchorId: current?.element.dataset.qfAnchor ?? null,
       ratio: current ? clamp((scrollY - current.top) / Math.max(1, end - current.top)) : 0,

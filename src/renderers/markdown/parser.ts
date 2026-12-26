@@ -222,5 +222,11 @@ export function parseMarkdownBytes(bytes: ArrayBuffer): ParsedMarkdown {
     if (nodeEstimate > LIMITS.renderedNodes) throw new Error('TOO_MANY_NODES');
   }
   result.outline = buildOutline(result.headings);
+  // A styled opening H1 alone is not proof: it may be the first of several
+  // peers, or the only navigation target. Keep the full tree for Quick Look.
+  const root = result.outline[0];
+  if (documentTitle && result.outline.length === 1 && root?.label.trim() && root.children.length) {
+    result.outline[0] = { ...root, documentTitle: true };
+  }
   return result;
 }

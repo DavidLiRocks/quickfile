@@ -122,6 +122,16 @@ describe('CommonMark, extensions, outlines and safe output', () => {
       expect(parse(markdown).chunks.join('')).not.toContain('qf-md-document-title');
     }
   });
+  it('identifies only a unique leading Markdown title with sections for the reading outline', () => {
+    const book = parse('\n# **Book**\n\nIntroduction.\n\n### One\n\n#### Example\n\n## Two');
+    expect(book.outline[0]?.documentTitle).toBe(true);
+    expect(book.outline[0]?.target).toMatchObject({ blockId: book.headings[0].id });
+    expect(book.outline[0]?.children.map(child => child.label)).toEqual(['One', 'Two']);
+    for (const text of ['# Only', '# Part A\n## One\n# Part B', 'Intro\n\n# Part\n## One',
+      '> # Quote\n\n## Section', '#\n## Empty title', '## First section\n### Next']) {
+      expect(parse(text).outline.some(item => item.documentTitle)).toBe(false);
+    }
+  });
   it('builds h1–h6 hierarchy, skips levels, deduplicates colliding slugs, and ignores HTML/diagram headings', () => {
     const r = parse('# Repeat\n### Repeat\n## Repeat-1\n#### Four\n##### Five\n###### Six\n\n<h1>not outline</h1>\n\n```MERMAID title\n# not outline\n```');
     expect(r.headings.map(h => h.slug)).toEqual(['repeat', 'repeat-1', 'repeat-1-1', 'four', 'five', 'six']);

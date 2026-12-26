@@ -1,6 +1,10 @@
 import type { OutlineItem } from '../domain/outline';
 
 export interface OutlineNode { readonly item: OutlineItem; readonly parentId: string | null; readonly depth: number; readonly index: number; readonly identity: number }
+export type OutlineLevels = 'auto' | number;
+// Roughly one column of headings. Short documents never need an extra click.
+const COMPACT_AFTER = 24;
+
 /** Per-document/request runtime. Expansion is deliberately not session-persistent. */
 export class OutlineController {
   initialized = false;
@@ -12,19 +16,43 @@ export class OutlineController {
   /** Document order, independent of tree expansion state. */
   get orderedNodes(): ReadonlyMap<string, OutlineNode> { return this.nodes; }
   private overrides = new Map<string, boolean>();
+  private readonly readingPath = new Set<string>();
+  private awaitingPosition = false;
+  private maxDepth = 0;
+  private titleId?: string;
+  get usesLevels(): boolean { return this.levels !== undefined; }
+  get depth(): number { return this.maxDepth; }
+  get displayLevels(): OutlineLevels {
+    return this.levels === 'auto' ? 'auto' : Math.min(this.levels ?? 2, this.depth);
+  }
+  private get visibleDepth(): number {
+    return this.levels === 'auto' ? (this.nodes.size <= COMPACT_AFTER ? this.depth : 2) : this.levels ?? 2;
+  }
+  /** Rows above the chosen cutoff are always open. Deeper branches
+   * revealed by the reader still need controls to close them again. */
+  canFold(id: string): boolean {
+    const node = this.nodes.get(id);
+    return !!node?.item.children.length && (this.levels === undefined || node.depth >= this.visibleDepth);
+  }
   private signature = '';
   private nextIdentity = 0;
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<(positionOnly: boolean) => void>();
+  constructor(private levels?: OutlineLevels) {}
   get explicitExpansion(): ReadonlyMap<string, boolean> { return new Map(this.overrides); }
   node(id: string): OutlineNode | undefined { return this.nodes.get(id); }
-  subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
-  private changed(): void { for (const listener of this.listeners) listener(); }
+  subscribe(listener: (positionOnly: boolean) => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
+  private changed(positionOnly = false): void { for (const listener of this.listeners) listener(positionOnly); }
   update(items: readonly OutlineItem[], phase: 'pending' | 'committed' = 'committed'): void {
     if (phase === 'pending') return;
+    const title = this.usesLevels && items.length === 1 && items[0].documentTitle ? items[0] : undefined;
+    this.titleId = title?.id;
+    if (title) items = title.children;
     const next = new Map<string, OutlineNode>(), labels = new Map<string, number>();
+    let maxDepth = 0;
     const visit = (items: readonly OutlineItem[], parentId: string | null, depth: number) => {
       for (const item of items) {
         if (next.has(item.id)) throw new TypeError('Duplicate outline ID');
+        maxDepth = Math.max(maxDepth, depth);
         next.set(item.id, { item, parentId, depth, index: next.size, identity: 0 }); labels.set(item.label, (labels.get(item.label) ?? 0) + 1);
         visit(item.children, item.id, depth + 1);
       }
@@ -54,18 +82,47 @@ export class OutlineController {
       const before = this.nodes.get(id), after = next.get(id);
       if (!after?.item.children.length || !reliable(before, after)) this.overrides.delete(id);
     }
+    for (const id of this.readingPath) {
+      if (this.nodes.get(id)?.identity !== next.get(id)?.identity) this.readingPath.delete(id);
+    }
     const oldParents = this.nodes;
     this.nodes = next; this.roots = items; this.signature = signature; this.initialized = true;
+    this.maxDepth = maxDepth;
+    for (const id of this.overrides.keys()) if (!this.canFold(id)) this.overrides.delete(id);
+    if (this.currentId === this.titleId) this.currentId = items[0]?.id ?? null;
+    else if (this.currentId && !next.has(this.currentId)) this.currentId = null;
+    if (changed) this.prepareOverview();
     const visible = new Set(this.visible().map(node => node.item.id));
     let focused = this.focusedId;
     while (focused && !visible.has(focused)) focused = next.get(focused)?.parentId ?? oldParents.get(focused)?.parentId ?? null;
-    this.focusedId = focused ?? this.visible()[0]?.item.id ?? null;
-    if (this.currentId && !next.has(this.currentId)) this.currentId = null;
+    this.focusedId = focused ?? this.roots[0]?.id ?? null;
+    this.changed();
+  }
+  /** Snapshot the reading path on open, never follow it by folding rows during scroll. */
+  prepareOverview(): void {
+    if (this.overrides.size) return;
+    this.readingPath.clear();
+    this.awaitingPosition = false;
+    if (this.levels !== 'auto' || this.nodes.size <= COMPACT_AFTER) return;
+    this.awaitingPosition = !this.currentId;
+    let id = this.currentId && this.nodes.get(this.currentId)?.parentId;
+    while (id) {
+      this.readingPath.add(id);
+      id = this.nodes.get(id)?.parentId;
+    }
+  }
+  setLevels(levels: OutlineLevels): void {
+    this.levels = levels;
+    this.overrides.clear();
+    this.prepareOverview();
+    this.focusedId = this.visibleCurrent() ?? this.roots[0]?.id ?? null;
     this.changed();
   }
   expanded(id: string): boolean {
     const node = this.nodes.get(id);
-    return !!node?.item.children.length && (this.overrides.get(id) ?? node.depth === 1);
+    if (!node?.item.children.length) return false;
+    const preset = node.depth < this.visibleDepth || this.readingPath.has(id);
+    return this.overrides.get(id) ?? preset;
   }
   visible(): readonly OutlineNode[] {
     const result: OutlineNode[] = [];
@@ -76,7 +133,8 @@ export class OutlineController {
     visit(this.roots); return result;
   }
   setExpanded(id: string, expanded: boolean): void {
-    const node = this.nodes.get(id); if (!node?.item.children.length) return;
+    if (!this.canFold(id)) return;
+    this.awaitingPosition = false;
     this.overrides.set(id, expanded);
     if (!expanded) {
       let ancestor = this.focusedId;
@@ -86,15 +144,27 @@ export class OutlineController {
   }
   toggle(id: string): void { this.setExpanded(id, !this.expanded(id)); }
   focus(id: string): void { if (this.nodes.has(id)) this.focusedId = id; }
-  setCurrent(id: string | null): void { if (id === this.currentId) return; this.currentId = id; this.changed(); }
+  setCurrent(id: string | null): void {
+    if (id === this.titleId) id = this.roots[0]?.id ?? null;
+    if (id === this.currentId) return;
+    this.currentId = id;
+    const initial = this.awaitingPosition && !!id && this.nodes.has(id);
+    if (initial) this.prepareOverview();
+    this.changed(!initial);
+  }
   visibleCurrent(): string | null {
-    const visible = new Set(this.visible().map(node => node.item.id)); let id = this.currentId;
-    while (id && !visible.has(id)) id = this.nodes.get(id)?.parentId ?? null;
+    const current = this.currentId && this.nodes.get(this.currentId);
+    if (!current) return null;
+    let id = current.item.id, parent = current.parentId;
+    while (parent) {
+      if (!this.expanded(parent)) id = parent;
+      parent = this.nodes.get(parent)?.parentId ?? null;
+    }
     return id;
   }
   /** Compatibility for old collapsed-ID consumers; defaults still remain independent. */
   importCollapsed(ids: ReadonlySet<string>): void {
-    for (const [id, node] of this.nodes) if (node.item.children.length && ids.has(id)) this.overrides.set(id, false);
+    for (const id of ids) if (this.canFold(id)) this.overrides.set(id, false);
     this.changed();
   }
 }

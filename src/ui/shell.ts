@@ -24,6 +24,7 @@ import { SidebarListModel, SIDEBAR_ROW_HEIGHT } from './sidebar-list-model';
 import { OutlineController } from './outline-controller';
 import type { FloatingOutline } from './floating-outline';
 import type { OutlineLabels } from './outline-tree-view';
+import type { ReadingWorkspace } from './reading-workspace';
 import brandMark from '../assets/brand/mark-64.png';
 import emptyBrandMark from '../assets/brand/mark-192.png';
 
@@ -96,8 +97,7 @@ export class AppShell {
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly exitFullscreenButton: HTMLButtonElement;
   private readonly toolbar: HTMLElement;
-  private readerControls?: HTMLElement;
-  private outlineSlot?: HTMLElement;
+  private readerActions?: Pick<ReadingWorkspace, 'fileActions' | 'fullscreenSlot' | 'outlineSlot' | 'openChoices' | 'closeChoices'>;
   private readonly linkBackButton: HTMLButtonElement;
   private readonly forwardButton?: HTMLButtonElement;
   private navigationNames: [string?, string?] = [];
@@ -165,6 +165,8 @@ export class AppShell {
   }
   private outlineLabels(): OutlineLabels {
     return this.treeOptions.labels ?? { tree: uiText('outline.title'), untitled: uiText('outline.untitled'), empty: documentEntry(this.state!, this.treeDocument)?.kind === 'pdf' ? uiText('outline.pdfEmpty') : uiText('outline.empty'),
+      levels: { name: uiText('outline.levels'), auto: uiText('settings.auto'),
+        through: level => uiText('outline.through', { level }), contains: uiText('outline.containsCurrent') },
       expand: title => uiText('outline.expand', { title }), collapse: title => uiText('outline.collapse', { title }), unavailable: title => uiText('outline.unavailable', { title }) };
   }
 
@@ -320,7 +322,7 @@ export class AppShell {
       const target = event.target as Node;
       this.openingMenu = undefined;
       if (this.menu && !this.menu.node.contains(target)) this.menu.close(false);
-      if (this.floatingOutline && !this.floatingOutline.node.contains(target)) this.floatingOutline.close();
+      if (this.floatingOutline && !this.floatingOutline.contains(target)) this.floatingOutline.close();
     };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 && this.closeTopLayer()) { event.preventDefault(); event.stopPropagation(); } };
     const dismissMenu = () => { this.openingMenu = undefined; this.menu?.close(false); };
@@ -379,14 +381,13 @@ export class AppShell {
     this.missingFile.hidden = !showMissingFile;
     this.error.hidden = !!this.readerFeedback || !(active?.reloadError ?? active?.lastError) || showMissingFile;
     this.rendererRoot.hidden = !active || showMissingFile;
-    if (this.readerControls) this.readerControls.hidden = this.rendererRoot.hidden;
+    if (this.readerActions) this.readerActions.fileActions.hidden = this.rendererRoot.hidden;
   }
-  mountWorkspaceActions(controls: HTMLElement, fullscreenSlot: HTMLElement, outlineSlot: HTMLElement): void {
-    this.readerControls = controls;
-    this.outlineSlot = outlineSlot;
-    controls.hidden = this.rendererRoot.hidden;
-    this.toolbar.querySelector('.toolbar-end')!.append(controls);
-    fullscreenSlot.append(this.fullscreenButton);
+  mountWorkspaceActions(actions: NonNullable<AppShell['readerActions']>): void {
+    this.readerActions = actions;
+    actions.fileActions.hidden = this.rendererRoot.hidden;
+    this.toolbar.querySelector('.toolbar-end')!.append(actions.fileActions);
+    actions.fullscreenSlot.append(this.fullscreenButton);
   }
   // Keep the split editor's minimum width and the drag limits in the same
   // coordinate space as the inset macOS window grid.
@@ -417,7 +418,7 @@ export class AppShell {
     this.outlineAvailable = !!hasOutline;
     this.syncFloatingOutline(hasOutline ? model : undefined);
     const previous = this.effective;
-    this.effective = effectiveLayout(layout, this.layoutWidth, mode, this.readerControls && !this.focusMode ? active?.kind : undefined);
+    this.effective = effectiveLayout(layout, this.layoutWidth, mode, this.readerActions && !this.focusMode ? active?.kind : undefined);
     const shell = this.root.querySelector<HTMLElement>('.app-shell')!;
     const sidebarHadFocus = this.sidebar.contains(document.activeElement);
     const { sidebar } = this.effective;
@@ -789,7 +790,7 @@ export class AppShell {
     const trigger = this.floatingOutline?.toolbarButton;
     if (!trigger) return;
     if (this.focusMode) this.exitFullscreenButton.before(trigger);
-    else (this.outlineSlot ?? this.toolbar.querySelector('.toolbar-end')!).append(trigger);
+    else (this.readerActions?.outlineSlot ?? this.toolbar.querySelector('.toolbar-end')!).append(trigger);
   }
   private syncFloatingOutline(model: OutlineController | undefined): void {
     if (this.floatingModel === model) {
@@ -816,8 +817,8 @@ export class AppShell {
         toolbarButton.onclick = () => { if (toolbarButton.isConnected) this.toggleOutline(); };
       }
       this.floatingOutline = new this.floatingOutlineClass(model, {
-        toolbarButton, labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
-        configurePin: html ? undefined : (button, pinned, name) => {
+        toolbarButton, choices: this.readerActions, labels: this.outlineLabels(), navigate: target => this.actions.navigate(target),
+        configurePin: (button, pinned, name) => {
           setButtonIcon(button, 'pin', uiText(pinned ? 'sidebar.unpin' : 'sidebar.pin', { name }));
           button.onclick = () => { if (button.isConnected) this.toggleOutline(); };
         },
@@ -835,7 +836,10 @@ export class AppShell {
     for (const key of this.outlineControllers.keys()) if (!alive.has(key)) this.outlineControllers.delete(key);
     if (id !== this.treeDocument) {
       this.treeDocument = id;
-      if (id && !this.outlineControllers.has(id)) this.outlineControllers.set(id, new OutlineController());
+      if (id && !this.outlineControllers.has(id)) {
+        const kind = documentEntry(this.state!, id)?.kind;
+        this.outlineControllers.set(id, new OutlineController(kind === 'html' || kind === 'markdown' ? 'auto' : undefined));
+      }
     }
   }
 }

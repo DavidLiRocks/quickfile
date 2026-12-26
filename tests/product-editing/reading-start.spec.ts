@@ -68,7 +68,7 @@ for (const input of ['click', 'tap', 'keyboard'] as const) test(`first outline $
   await expect(page.locator('.floating-outline-list [aria-current]')).toHaveCount(1);
   const preview = page.locator('.qf-md-preview'); await preview.hover(); await page.mouse.wheel(0, -20000);
   await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBe(0);
-  await expect(heading(page, 'Fresh')).toHaveAttribute('aria-current', 'location');
+  await expect(heading(page, 'Chapter 0')).toHaveAttribute('aria-current', 'location');
 });
 
 for (const id of ['other', 'html']) test(`first ${id} navigation to the final heading highlights it even when the document bottom clamps scrolling`, async ({ page }) => {
@@ -89,7 +89,7 @@ test('revealing source after preview navigation keeps the chapter and both direc
   expect(await source.evaluate(node => node.scrollTop)).toBeGreaterThan(100);
   await source.hover(); await page.mouse.wheel(0, -20000);
   await expect.poll(() => source.evaluate(node => node.scrollTop)).toBe(0); await settle(page);
-  await expect(heading(page, 'Fresh')).toHaveAttribute('aria-current', 'location');
+  await expect(heading(page, 'Chapter 0')).toHaveAttribute('aria-current', 'location');
   const preview = page.locator('.qf-md-preview'); expect(await preview.evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
   await preview.hover(); await page.mouse.wheel(0, 800); await settle(page);
   await expect.poll(() => source.evaluate(node => node.scrollTop)).toBeGreaterThan(100);

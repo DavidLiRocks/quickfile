@@ -7,6 +7,8 @@ export interface OutlineItem {
   readonly id: string;
   readonly label: string;
   readonly level: number;
+  /** A confirmed title remains a valid anchor even when omitted from the reading outline. */
+  readonly documentTitle?: true;
   readonly target: OutlineTarget | null;
   readonly children: readonly OutlineItem[];
 }

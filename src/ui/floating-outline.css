@@ -50,7 +50,7 @@
   max-height: 100%;
 }
 .floating-outline-rail > span,
-.floating-outline-list button::before {
+.floating-outline-list .outline-item::before {
   content: '';
   width: var(--mark-size, 10px);
   height: 2px;
@@ -60,7 +60,7 @@
 }
 .floating-outline-rail > .top-level { width: calc(var(--mark-size) + 4px); }
 .floating-outline-rail > .current,
-.floating-outline-list button[aria-current]::before {
+.floating-outline-list .outline-item:is([aria-current], .contains-current)::before {
   width: calc(var(--mark-size, 10px) + 4px);
   opacity: 1;
   background: var(--heading-marker);
@@ -119,13 +119,16 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.floating-outline-list button {
+.floating-outline-list > .outline-item {
+  --outline-text-start: calc(28px + (var(--outline-depth) - 1) * 12px);
+}
+.floating-outline-list .outline-item {
   display: block;
   position: relative;
   width: 100%;
   height: 24px;
   padding: 0;
-  padding-inline: calc(28px + (var(--outline-depth) - 1) * 12px) 26px;
+  padding-inline: var(--outline-text-start) 26px;
   text-align: start;
   font-size: 13px;
   line-height: 24px;
@@ -133,22 +136,51 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.floating-outline-list button::before {
+.floating-outline-list .outline-item::before {
   position: absolute;
   inset-inline-start: 6px;
   top: 11px;
   opacity: .7;
 }
-.floating-outline-list button[aria-current] { font-weight: 600; }
+.floating-outline-list .outline-item[aria-current] { font-weight: 600; }
 @container floating-outline (max-width: 220px) {
-  .is-pinned .floating-outline-list button {
-    padding-inline: calc(22px + (var(--outline-depth) - 1) * 4px) 26px;
+  .is-pinned .floating-outline-list > .outline-item {
+    --outline-text-start: calc(22px + (var(--outline-depth) - 1) * 4px);
   }
-  .is-pinned .floating-outline-list button::before { inset-inline-start: 2px; }
+  .is-pinned .floating-outline-list .outline-item::before { inset-inline-start: 2px; }
 }
-.has-toolbar-trigger .floating-outline-list button { padding-inline-end: 6px; }
+.outline-node {
+  position: relative;
+  font-size: 13px;
+  --outline-text-start: calc(22px + (var(--outline-depth) - 1) * 1em);
+}
+.floating-outline:not(.has-toolbar-trigger) .outline-node {
+  --outline-text-start: calc(28px + (var(--outline-depth) - 1) * 1em);
+}
+/* The first indent already leaves room for a disclosure after the dash.
+   Only a level-1 cutoff needs extra space at the root. */
+.floating-outline-list:has(> [role=list] > .outline-node > .outline-fold:not([hidden])) .outline-node {
+  --outline-text-start: calc(32px + (var(--outline-depth) - 1) * 1em);
+}
+.has-toolbar-trigger .outline-item:not(.beside-controls) { padding-inline-end: 6px; }
+.floating-outline:not(.has-toolbar-trigger) .outline-item.beside-controls { padding-inline-end: 50px; }
+.outline-node > .outline-fold {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(var(--outline-text-start) - 16px);
+  width: 16px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  padding: 0;
+  color: var(--muted);
+}
+.outline-node > .outline-fold > .qf-icon { width: 11px; height: 11px; color: inherit; stroke-width: 2; }
+.outline-fold[aria-expanded=true] > .qf-icon { transform: rotate(90deg); }
+.outline-fold:dir(rtl)[aria-expanded=false] > .qf-icon { transform: scaleX(-1); }
 .floating-outline button:enabled:not(.floating-outline-rail):hover { background: var(--hover); }
-.floating-outline .floating-outline-pin {
+.floating-outline :is(.floating-outline-pin, .outline-levels) {
   position: absolute;
   inset-block-start: var(--popover-padding);
   inset-inline-end: var(--popover-padding);
@@ -159,7 +191,8 @@
   padding: 0;
   color: color-mix(in srgb, var(--muted) 76%, black);
 }
-.floating-outline-pin .qf-icon { width: 16px; height: 16px; }
+.floating-outline:not(.has-toolbar-trigger) .outline-levels { inset-inline-end: calc(var(--popover-padding) + 24px); }
+:is(.floating-outline-pin, .outline-levels) .qf-icon { width: 16px; height: 16px; }
 .floating-outline-pin[aria-pressed=false] .qf-icon { transform: rotate(40deg); }
 .floating-outline-pin[aria-pressed=true] { color: var(--accent); }
 .floating-outline-pin[aria-pressed=true] .qf-icon path:first-of-type { fill: currentColor; }

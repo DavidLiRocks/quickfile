@@ -230,6 +230,24 @@ describe('non-executing HTML policy', () => {
     expect(result.links.find(l => l.id === 'qf-l-1')?.anchorId).toBe(result.outline[0].id);
     expect(result.links.find(l => l.id === 'qf-l-2')?.missing).toBe(true);
   });
+  it('promotes sections only for a confirmed document title, keeping the original fragment target', async () => {
+    const result = await parse('<title>Book &amp; Guide</title><h1 id="book">Book  &amp; <em>Guide</em></h1>' +
+      '<h3>A</h3><h5>Detail</h5><h2>B</h2><a href="#book">Top</a>');
+    expect(result.outline.map(item => item.label)).toEqual(['A', 'B']);
+    expect(result.outline[0].children[0].label).toBe('Detail');
+    expect(result.links[0].anchorId).toBe(result.anchors[0]);
+    expect(result.html).toContain(`<h1 id="book" data-qf-anchor="${result.anchors[0]}"`);
+    expect(result.html).toContain('data-qf-heading="title"');
+    expect(result.html.match(/data-qf-heading=""/g)).toHaveLength(3);
+    expect((await parse('<title>Book</title><h1>Book</h1>')).outline).toEqual([]);
+  });
+  it('keeps uncertain or competing headings in the outline', async () => {
+    for (const markup of [
+      '<h1>Book</h1><h2>A</h2>', '<title>Other</title><h1>Book</h1><h2>A</h2>',
+      '<title>Book</title><h1>Book</h1><h1>Another</h1>', '<title>Book</title><h2>Book</h2>',
+      '<title>Book</title><title>Other</title><h1>Book</h1>',
+    ]) expect((await parse(markup)).outline[0].label).toBe('Book');
+  });
   it('keeps no-heading block anchors and does not render Mermaid code', async () => {
     const result = await parse('<p>普通正文</p><pre class="mermaid">graph TD; A-->B</pre>');
     expect(result.outline).toEqual([]); expect(result.anchors.length).toBe(2); expect(result.html).toContain('graph TD; A--&gt;B');
