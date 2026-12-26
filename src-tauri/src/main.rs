@@ -686,6 +686,27 @@ async fn open_external_link(
     .map_err(|code| failure(code, "external-link"))
 }
 
+#[cfg(target_os = "macos")]
+fn about_metadata() -> tauri::menu::AboutMetadata<'static> {
+    // AppKit can otherwise show a generic folder instead of the blank window's mark.
+    tauri::menu::AboutMetadata {
+        icon: Some(tauri::include_image!("../src/assets/brand/mark-192.png")),
+        ..Default::default()
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn about_panel_uses_the_blank_window_icon() {
+    let icon = about_metadata().icon.expect("explicit About panel icon");
+    let blank = tauri::include_image!("../src/assets/brand/mark-192.png");
+    assert_eq!(
+        (icon.width(), icon.height()),
+        (blank.width(), blank.height())
+    );
+    assert!(icon.rgba() == blank.rgba(), "About panel artwork changed");
+}
+
 fn main() {
     #[cfg(windows)]
     struct StartupDataRoot(std::path::PathBuf);
@@ -862,7 +883,7 @@ fn main() {
             let app_name = app.package_info().name.replace('&', "&&");
             let label = |key| settings::messages::native_menu_message(&initial_locale, key, &app_name);
             #[cfg(target_os = "macos")]
-            let about = PredefinedMenuItem::about(app, Some(&label("menu.about")), None)?;
+            let about = PredefinedMenuItem::about(app, Some(&label("menu.about")), Some(about_metadata()))?;
             #[cfg(not(target_os = "macos"))]
             let about = PredefinedMenuItem::about(app, None, None)?;
             #[cfg(target_os = "macos")]
