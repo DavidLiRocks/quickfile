@@ -411,6 +411,15 @@ for (const sync of [true, false]) test(`real Host EOF outline target survives so
   await page.evaluate(() => window.markdownNavigationHostFixture.dispose());
 });
 
+test('layout samples source visibility per pass while retaining every visible block edge', async ({ page }) => {
+  const audit = (count: number) => page.evaluate(n => window.markdownFixture.geometryAudit(n), count);
+  const short = await audit(2), long = await audit(48);
+  expect(long.hidden.lines).toBe(0);
+  expect(long.visible.lines).toEqual(expect.arrayContaining([0, 1, 2, 3, 188, 189, 190, 191]));
+  expect(long.hidden.reads).toBe(short.hidden.reads);
+  expect(long.visible.reads).toBe(short.visible.reads);
+});
+
 test('ordinary Markdown staging yields every 600 nodes and respects frame and cancellation boundaries', async ({ page }) => {
   const audit = (inert: boolean, cancel = false) => page.evaluate(([hidden, stop]) => window.markdownFixture.batchAudit(hidden, stop), [inert, cancel] as const);
   // Only the first and third small batches have frame budget. The last block

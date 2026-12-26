@@ -605,9 +605,18 @@ export class MarkdownAdapter implements RendererAdapter, TextPreviewAdapter {
         const top = Math.max(bottom, start); const height = Math.max(0, end - top); bottom = top + height;
         blocks.push({ ...b, previewTop: top, previewHeight: height, measurementRevision: (this.map.blocks[0]?.measurementRevision ?? 0) + 1 });
       }
-      const sourceHeight = this.sourceViewport && this.sourceVisible() ? this.sourceGeometry().scrollHeight : this.parsed.lineStarts.length * this.lineHeight;
-      this.map = new BlockMap(blocks, this.lineHeight, sourceHeight, this.content.scrollHeight, line => this.lineY(line));
-      this.headingPositions = this.parsed.headings.map(h => ({ id: h.id, source: this.lineY(h.sourceLine), preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(this.lineY(h.sourceLine)) }));
+      // Visibility is constant during this synchronous pass. Read it again on
+      // each reflow, but keep CodeMirror's per-line heights when it is visible.
+      const viewport = this.sourceViewport;
+      const geometry = viewport?.geometry();
+      const visible = geometry && geometry.clientHeight > 0;
+      const sourceHeight = visible ? geometry.scrollHeight : this.parsed.lineStarts.length * this.lineHeight;
+      const lineToY = viewport && visible ? (line: number) => viewport.lineToY(line) : (line: number) => line * this.lineHeight;
+      this.map = new BlockMap(blocks, this.lineHeight, sourceHeight, this.content.scrollHeight, lineToY);
+      this.headingPositions = this.parsed.headings.map(h => {
+        const source = lineToY(h.sourceLine);
+        return { id: h.id, source, preview: edges.get(h.id)?.top ?? this.map.sourceToPreview(source) };
+      });
       this.layoutSize = this.sizeSignature(); this.needMeasure = false;
     } finally { this.measuring = false; }
   }

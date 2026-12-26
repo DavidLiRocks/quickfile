@@ -163,6 +163,34 @@ window.markdownFixture = {
       container.remove();
     }
   },
+  async geometryAudit(count: number) {
+    const sample = createMarkdownAdapter();
+    const container = document.createElement('div');
+    container.inert = true;
+    container.style.cssText = 'position:absolute;inset:0;visibility:hidden';
+    reader.append(container);
+    const documentId = 'geometry-audit', bufferRevision = 1;
+    const text = '## Heading\n\nBody\n\n'.repeat(count);
+    let reads = 0, clientHeight = 0;
+    const lines: number[] = [];
+    try {
+      await sample.prepareText({
+        snapshot: { documentId, bufferRevision, kind: 'markdown', text, language: null },
+        stamp: { documentId, bufferRevision, rendererGeneration: 1, requestId: 'audit' }, resourceScopeToken: 'fixture',
+        sourceViewport: {
+          geometry() { reads++; return { scrollTop: 0, scrollLeft: 0, clientHeight, scrollHeight: count * 100, lineCount: count * 4 + 1 }; },
+          lineToY(line) { lines.push(line); return line * 25; },
+          yToLine: y => y / 25, scrollTo() {}, subscribe: () => () => {},
+        },
+      }, { documentId, generation: 1, signal: new AbortController().signal, resources: scope, publish() {} });
+      await sample.mount(container);
+      const hidden = { reads, lines: lines.length };
+      clientHeight = 200;
+      reads = 0;
+      await sample.restore(defaultViewState('markdown'));
+      return { hidden, visible: { reads, lines } };
+    } finally { await sample.dispose(); container.remove(); }
+  },
   async sanitizerAudit(throwing: boolean) {
     const sample = createMarkdownAdapter({ createParser: () => ({
       async parse() { return { text: 'audit', lineStarts: [0], chunks: ['<p onclick="void(0)">audit</p>'], blocks: [], headings: [], outline: [], resources: [], diagrams: [] }; },
@@ -212,6 +240,7 @@ declare global {
       releaseImages(): void; dispose(): Promise<void>; abort(): void;
       disposalAudit(): { retained: string[]; blocks: number; headings: number; decoded: number };
       batchAudit(inert: boolean, cancel: boolean): Promise<{ yields: [number, boolean][]; published: boolean; aborted: boolean; remaining?: number; unsafe?: boolean }>;
+      geometryAudit(count: number): Promise<{ hidden: { reads: number; lines: number }; visible: { reads: number; lines: number[] } }>;
       sanitizerAudit(throwing: boolean): Promise<{ failed: boolean; activeAttribute: boolean; removed: number }>;
       reentrantDisposalAudit(phase: 'heading' | 'diagnostic' | 'outline'): Promise<{ failure: string | undefined; published: string[]; roots: number; outline: number; capture: string }>;
       stats(): { reads: number; leases: number; releases: number; imageRequests: number; imageReferences: string[]; views: number };
