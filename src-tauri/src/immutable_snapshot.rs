@@ -8,7 +8,7 @@ pub use crate::native_fs::FileStamp;
 use cap_std::fs::{DirBuilderExt, OpenOptionsExt};
 #[cfg(unix)]
 use std::os::unix::fs::{FileExt, MetadataExt};
-use sha2::{Digest, Sha256};
+use snapshot_sha2::{Digest, Sha256};
 use std::{
     ffi::OsString,
     fs::File,

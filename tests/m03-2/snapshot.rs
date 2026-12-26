@@ -96,6 +96,31 @@ fn full_100mib_pdf_backing_never_mixes_ranges_after_same_size_restored_mtime_wri
 }
 
 #[test]
+fn text_snapshot_digest_matches_the_disk_baseline_across_a_chunk_boundary() {
+    use sha2::{Digest, Sha256};
+
+    let f = Fixture::new();
+    let mut bytes = vec![b'a'; CHUNK - 1];
+    bytes.extend_from_slice("末\r\n".as_bytes());
+    let path = f.file("active.md", &bytes);
+    let source = f.source(&path, SnapshotKind::Text);
+    let storage = f.storage();
+    let old = storage.capture(&source, &cancelled()).unwrap();
+    // Normal opens and saves hash the original bytes, including line endings.
+    assert_eq!(old.version().sha256, format!("{:x}", Sha256::digest(&bytes)));
+    old.revalidate(&source, &cancelled()).unwrap();
+
+    bytes[0] = b'b';
+    fs::write(&path, &bytes).unwrap();
+    assert_eq!(code(old.revalidate(&source, &cancelled())), "PROBE_STALE");
+    let new = storage.capture(&source, &cancelled()).unwrap();
+    assert_eq!(new.version().sha256, format!("{:x}", Sha256::digest(&bytes)));
+    assert_ne!(old.version().sha256, new.version().sha256);
+    assert_eq!(old.read_range(0, 1).unwrap(), b"a");
+    assert_eq!(new.read_range(0, 1).unwrap(), b"b");
+}
+
+#[test]
 fn in_place_mutation_during_copy_or_verification_rejects_and_releases_backing() {
     for phase in [CapturePhase::Copy, CapturePhase::Verify] {
         let f = Fixture::new();

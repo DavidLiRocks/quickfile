@@ -62,15 +62,24 @@ it.each(['commit', 'failure', 'dispose'] as const)('PDF reload retains committed
 });
 it('text host binds all four preview stamp fields and prevents searching retained stale DOM', async () => {
   const textEntry = { ...entry, kind: 'text', viewState: defaultViewState('text') } as DocumentEntry;
+  const clear = vi.fn();
   let navigate = vi.fn();
   const host = new TextPreviewHost({ surface: surface(), onEvent() {}, debounceMs: 0, factory() {
     let target: ReturnType<typeof createTextPreviewSearchTarget>;
-    const adapter: TextPreviewAdapter = { async prepareText(input) { target = createTextPreviewSearchTarget({ stamp: input.stamp, text: input.snapshot.text, navigate, clear() {} }); }, async mount() {}, async restore() {}, capture: () => defaultViewState('text'), getOutline: () => [], async navigate() {}, async dispose() {}, getSearchTarget: () => target };
+    const adapter: TextPreviewAdapter = { async prepareText(input) { target = createTextPreviewSearchTarget({ stamp: input.stamp, text: input.snapshot.text, navigate, clear }); }, async mount() {}, async restore() {}, capture: () => defaultViewState('text'), getOutline: () => [], async navigate() {}, async dispose() {}, getSearchTarget: () => target };
     return adapter;
   } });
   const snapshot = { documentId: 'doc', kind: 'text' as const, language: null, bufferRevision: 1, text: 'needle' };
   await host.activate(textEntry, 1, { snapshot, resources, resourceScopeToken: 'resource' });
   const target = host.getSearchTarget()!, result = await target.search({ text: 'needle', caseSensitive: true, requestId: 'find-1' });
-  const update = host.update({ ...snapshot, bufferRevision: 2 }); expect(host.getSearchTarget()).toBeNull(); expect(await target.navigate(result, 0)).toMatchObject({ accepted: false }); expect(navigate).not.toHaveBeenCalled();
+  clear.mockClear();
+  const update = host.update({ ...snapshot, bufferRevision: 2 });
+  expect(host.getSearchTarget()).toBeNull();
+  expect(clear).toHaveBeenCalledOnce();
+  target.clear();
+  await expect(target.search({ text: 'needle', caseSensitive: true, requestId: 'stale' })).rejects.toMatchObject({ name: 'AbortError' });
+  expect(await target.navigate(result, 0)).toMatchObject({ accepted: false, reason: 'STALE_RESULT' });
+  expect(navigate).not.toHaveBeenCalled();
+  expect(clear).toHaveBeenCalledOnce();
   await update; expect(host.getSearchTarget()?.stamp.bufferRevision).toBe(2); expect(host.getSearchTarget()?.stamp.requestId).not.toBe(target.stamp.requestId); await host.dispose(); navigate = vi.fn();
 });

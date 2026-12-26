@@ -13,7 +13,9 @@ export function validText(text: string): boolean {
 export function decodeUtf8(bytes: Uint8Array): DecodedText {
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bom ? bytes.subarray(3) : bytes);
-  if (!validText(raw)) throw new Error('INVALID_TEXT');
+  // A fatal UTF-8 decoder rejects surrogate encodings. Only editor input
+  // needs validText's extra scan for unpaired UTF-16 code units.
+  if (raw.includes('\0')) throw new Error('INVALID_TEXT');
   const eols: Eol[] = [];
   const text = raw.replace(/\r\n|\r|\n/g, eol => { eols.push(eol as Eol); return '\n'; });
   const counts = new Map<Eol, number>([['\n', 0], ['\r\n', 0], ['\r', 0]]);

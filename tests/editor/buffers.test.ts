@@ -12,6 +12,15 @@ const raw = (store: BufferStore, id = 'a') => {
 const open = (store: BufferStore, source = 'a\r\nb\nc\rd', id = 'a', writable = true) => store.open({ documentId: id, bytes: bytes(source), baseVersion: 'base-1', writable });
 
 describe('CM public transactions, EOL and unified history', () => {
+  it('rejects malformed UTF-8 and NUL while round-tripping valid supplementary text and line endings', () => {
+    for (const invalid of [[0xed, 0xa0, 0x80], [0xed, 0xbf, 0xbf], [0xf0, 0x90, 0x80], [0xc0, 0x80]]) {
+      expect(() => decodeUtf8(Uint8Array.from(invalid))).toThrow(TypeError);
+    }
+    expect(() => decodeUtf8(bytes('start\0end'))).toThrow('INVALID_TEXT');
+    const store = new BufferStore(), source = '\uFEFF📄\r\n中文\n\u{10ffff}\r';
+    open(store, source);
+    expect(raw(store)).toBe(source);
+  });
   it('switches previews and the current save baseline without losing draft identity, BOM or mixed EOL', () => {
     const store = new BufferStore(), original = '\uFEFFa\r\nb\nc\rd';
     open(store, original);

@@ -17,11 +17,12 @@ await writeFile(join(temp, 'Cargo.toml'), [
   '[package]', 'name = "qf-m03-2-native-probe"', 'version = "0.0.0"', 'edition = "2021"',
   '[dependencies]', 'notify = { version = "=9.0.0", default-features = false, features = ["macos_fsevent"] }',
   'serde = { version = "1", features = ["derive"] }', 'serde_json = "1"',
-  'uuid = { version = "1", features = ["v4"] }', '[dev-dependencies]', 'libc = "0.2"', '',
+  'uuid = { version = "1", features = ["v4"] }', 'cap-std = "4"', 'cap-fs-ext = "4"', 'libc = "0.2"',
+  'snapshot-sha2 = { package = "sha2", version = "0.11.3" }',
+  '[dev-dependencies]', 'sha2 = "0.10"', '',
   // These dependencies already exist in the main manifest; this private probe
   // resolves them independently and does not replace the main Cargo.lock.
 ].join('\n'));
-await writeFile(join(temp, 'Cargo.toml'), (await readFile(join(temp, 'Cargo.toml'), 'utf8')).replace('[dev-dependencies]', 'cap-std = "4"\ncap-fs-ext = "4"\nsha2 = "0.10"\nlibc = "0.2"\n[dev-dependencies]'));
 const sources = ['src-tauri/src/active_watch.rs', 'src-tauri/src/contracts03.rs', 'src-tauri/src/contracts03_bulk.rs', 'tests/m03-2/native.rs', 'src-tauri/src/immutable_snapshot.rs', 'tests/m03-2/snapshot.rs', 'src-tauri/src/probe_receipts.rs', 'tests/m03-2/receipts.rs', 'src-tauri/src/native_fs.rs', 'src-tauri/src/error.rs'];
 await writeFile(join(temp, 'src/lib.rs'), [
   '#[path = ' + JSON.stringify(join(root, sources[1])) + ']', 'pub mod contracts03;',

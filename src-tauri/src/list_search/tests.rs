@@ -303,7 +303,7 @@ fn searches_only_current_broker_bindings_with_saved_source_and_literal_words() {
                 target.registration_id = None;
             }
             "refused.txt" if unsafe { libc::geteuid() } != 0 => {
-                fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
+                fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
             }
             "refused.txt" => continue,
             "replaced.md" => fs::rename(dir.write("temporary.md", "budget"), path).unwrap(),
@@ -393,11 +393,10 @@ fn pdf_lease_and_process_are_reaped_on_cancel_and_outcomes_stay_independent() {
                         .push_pdf(&broker, 11, &lease_id, "two lines\nNEEDLE\n".into())
                         .unwrap();
                 }
-                loop {
-                    match service.finish_pdf(&broker, 11, &lease_id, Finish::Complete) {
-                        Ok(Push::Busy) => thread::sleep(Duration::from_millis(1)),
-                        Ok(Push::Accepted) | Err(_) => break,
-                    }
+                while let Ok(Push::Busy) =
+                    service.finish_pdf(&broker, 11, &lease_id, Finish::Complete)
+                {
+                    thread::sleep(Duration::from_millis(1));
                 }
             }
             Event::Results { rows } => {

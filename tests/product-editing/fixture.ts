@@ -76,7 +76,8 @@ let commandHandler: (intent: CommandIntent) => void = () => {};
 const hash = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice()))].map(x => x.toString(16).padStart(2, '0')).join('');
 const reportId = 'a'.repeat(64), notesId = 'b'.repeat(64);
 if (htmlScriptTests || watchFiles) {
-  for (const [id, source, displayName] of [[reportId, 'html', 'report.html'], [notesId, 'other', 'notes.md']]) {
+  const markdown = fixtureParams.has('markdown-report');
+  for (const [id, source, displayName] of [[reportId, markdown ? 'md' : 'html', markdown ? 'report.md' : 'report.html'], [notesId, 'other', 'notes.md']]) {
     docs.set(id, { ...docs.get(source)!, id, fileRef: `ref-${id}`, displayName, displayPath: `/fixtures/${displayName}`, registrationId: crypto.randomUUID() });
     if (!disk.has(id)) disk.set(id, disk.get(source)!);
   }

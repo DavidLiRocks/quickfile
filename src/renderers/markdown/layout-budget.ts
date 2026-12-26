@@ -18,6 +18,8 @@ export function assertLayoutUnits(actual: number, limit: number): void {
  * This applies to auto-wrapped preview units, never fenced/indented code. */
 export function assertInlineLayout(text: string): void {
   assertLayoutUnits(text.length, MARKDOWN_LAYOUT_LIMITS.inlineUnits);
+  // No unbroken run can exceed the UTF-16 length of the whole visible text.
+  if (text.length <= MARKDOWN_LAYOUT_LIMITS.unbrokenInlineUnits) return;
   let run = 0;
   for (let i = 0; i < text.length; i++) {
     run = /[\s\u200b\-/]/.test(text[i]!) ? 0 : run + 1;
