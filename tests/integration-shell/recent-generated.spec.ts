@@ -204,6 +204,30 @@ test('files in Recently generated reflect folders added and removed in Settings'
   await expect(help).toBeVisible();
 });
 
+test('stale monitored folders show the affected paths and a keyboard route to Settings', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=stale');
+  await page.waitForFunction(() => !!window.shellTest);
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
+  const dialog = page.getByRole('dialog', { name: 'Recently generated' });
+  await expect(dialog.getByText(/Can’t access .*\/fixtures\/ai-output and \/fixtures\/downloads.*Add Folder/)).toBeVisible();
+  await expect(dialog.getByRole('list')).toBeHidden();
+  await dialog.getByRole('button', { name: 'Set Up Monitored Folders' }).press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Monitored folders' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Add Folder…' })).toBeEnabled();
+});
+
+test('a scan limit explains partial results and keeps listed files usable', async ({ page }) => {
+  await page.goto('/tests/integration-shell/fixture.html?recent-generated=limited');
+  await page.waitForFunction(() => !!window.shellTest);
+  await page.evaluate(() => window.shellTest.command('recent-generated'));
+  const dialog = page.getByRole('dialog', { name: 'Recently generated' });
+  await expect(dialog.getByText('QuickFile reached the scan limit. This list may be incomplete.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Set Up Monitored Folders' })).toBeHidden();
+  await dialog.getByRole('button', { name: /report\.md/ }).click();
+  await expect(page.getByRole('heading', { name: 'Generated report', exact: true })).toBeVisible();
+});
+
 test('an unavailable recent list preserves the current reader and still offers Browse Files', async ({ page }) => {
   await page.goto('/tests/integration-shell/fixture.html?recent-generated=unavailable');
   await page.waitForFunction(() => !!window.shellTest);

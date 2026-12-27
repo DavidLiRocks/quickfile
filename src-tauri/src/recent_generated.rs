@@ -10,6 +10,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs::{self, OpenOptions},
     io::Read,
+    os::fd::AsRawFd,
     os::unix::fs::{MetadataExt as StdMetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex},
@@ -47,21 +48,86 @@ impl Identity {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+// st_dev can be reassigned on the next mount. Only persisted roots need a
+// stable volume identifier. Live file and parent checks still use Identity.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct RootIdentity {
+    #[serde(flatten)]
+    file: Identity,
+    #[serde(rename = "volumeUuid", default, skip_serializing_if = "Option::is_none")]
+    volume: Option<Uuid>,
+}
+
+impl RootIdentity {
+    fn read(dir: &Dir) -> Result<Self, String> {
+        Ok(Self {
+            file: Identity::from_metadata(&dir.dir_metadata().map_err(access_error)?),
+            volume: volume_uuid(dir),
+        })
+    }
+
+    fn matches(self, current: Self) -> bool {
+        match self.volume {
+            Some(uuid) => {
+                current.volume == Some(uuid)
+                    && self.file.inode == current.file.inode
+                    && self.file.birth == current.file.birth
+                    && (self.file.device == current.file.device || self.file.birth.is_some())
+            }
+            None => self.file == current.file,
+        }
+    }
+}
+
+fn volume_uuid(dir: &Dir) -> Option<Uuid> {
+    let mut attributes = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: 0,
+        volattr: libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    // Darwin packs a 32-bit byte count followed by the single requested UUID.
+    #[repr(C)]
+    struct Volume {
+        length: u32,
+        uuid: [u8; 16],
+    }
+    let mut result = Volume { length: 0, uuid: [0; 16] };
+    let size = std::mem::size_of::<Volume>();
+    // SAFETY: the no-follow directory handle stays open, and both buffers are
+    // live and writable for the duration of the call. No path is resolved again.
+    let status = unsafe {
+        libc::fgetattrlist(
+            dir.as_raw_fd(),
+            std::ptr::from_mut(&mut attributes).cast(),
+            std::ptr::from_mut(&mut result).cast(),
+            size,
+            0,
+        )
+    };
+    let uuid = Uuid::from_bytes(result.uuid);
+    (status == 0 && result.length as usize == size && !uuid.is_nil()).then_some(uuid)
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SelectedRoot {
     id: Uuid,
     path: PathBuf,
-    identity: Identity,
+    identity: RootIdentity,
 }
 
 impl SelectedRoot {
-    fn open(&self) -> Result<Dir, String> {
+    fn open(&self) -> Result<(Dir, RootIdentity), String> {
         let dir = open_absolute_dir(&self.path)?;
-        if Identity::from_metadata(&dir.dir_metadata().map_err(access_error)?) != self.identity {
+        let current = RootIdentity::read(&dir)?;
+        if !self.identity.matches(current) {
             return Err("FILE_CHANGED".into());
         }
-        Ok(dir)
+        Ok((dir, current))
     }
 }
 
@@ -69,7 +135,7 @@ impl SelectedRoot {
 #[serde(deny_unknown_fields)]
 struct LegacyRoot {
     path: PathBuf,
-    identity: Identity,
+    identity: RootIdentity,
 }
 
 #[derive(Deserialize)]
@@ -95,7 +161,8 @@ impl RecentFile {
     pub(super) fn open_parent(&self) -> Result<(PathBuf, Dir), String> {
         let parent = self.relative.parent().ok_or("FILE_FORBIDDEN")?;
         let name = self.relative.file_name().ok_or("FILE_FORBIDDEN")?;
-        let dir = descend(self.root.open()?, parent)?;
+        let (root, _) = self.root.open()?;
+        let dir = descend(root, parent)?;
         if !self.parent_matches(&dir)? {
             return Err("FILE_CHANGED".into());
         }
@@ -141,12 +208,16 @@ pub struct RecentGeneratedList {
     directories: Vec<RecentGeneratedDirectory>,
     files: Vec<RecentGeneratedRow>,
     incomplete: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    limit_reached: bool,
 }
 
 #[derive(Serialize)]
 pub struct RecentGeneratedDirectory {
     id: Uuid,
     path: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unavailable: bool,
 }
 
 #[derive(Serialize)]
@@ -180,7 +251,14 @@ impl RecentGenerated {
 
     pub fn list(&self) -> Result<RecentGeneratedList, String> {
         let mut state = self.state.lock().map_err(|_| "INTERNAL")?;
-        let (response, candidates) = scan(Self::roots(&mut state, &self.config)?);
+        let roots = Self::roots(&mut state, &self.config)?;
+        let mut verified = roots.clone();
+        let (response, candidates) = scan(&mut verified);
+        if verified != *roots {
+            // Upgrade only verified roots. Read-only or full preferences must
+            // not prevent listing or opening the files we just verified.
+            let _ = self.save(&mut state, verified);
+        }
         state.candidates = candidates;
         Ok(response)
     }
@@ -199,7 +277,7 @@ impl RecentGenerated {
             return Err("FORMAT_INVALID".into());
         }
         let dir = open_absolute_dir(&path)?;
-        let identity = Identity::from_metadata(&dir.dir_metadata().map_err(access_error)?);
+        let identity = RootIdentity::read(&dir)?;
         let mut roots = match &state.roots {
             Some(roots) => roots.clone(),
             None => read_roots(&self.config, true)?,
@@ -260,6 +338,7 @@ fn describe_directories(roots: &[Arc<SelectedRoot>]) -> Vec<RecentGeneratedDirec
     roots.iter().map(|root| RecentGeneratedDirectory {
         id: root.id,
         path: root.path.to_string_lossy().into_owned(),
+        unavailable: false,
     }).collect()
 }
 
@@ -320,29 +399,38 @@ fn decode_roots(data: &[u8]) -> Result<Vec<Arc<SelectedRoot>>, String> {
     Ok(roots.into_iter().map(Arc::new).collect())
 }
 
+#[derive(Default)]
 struct Scan {
     remaining: usize,
     newest: BTreeMap<(SystemTime, Reverse<PathBuf>), (Identity, Identity)>,
     incomplete: bool,
+    limit_reached: bool,
 }
 
 type Candidates = HashMap<String, RecentFile>;
 
-fn scan(roots: &[Arc<SelectedRoot>]) -> (RecentGeneratedList, Candidates) {
+fn scan(roots: &mut [Arc<SelectedRoot>]) -> (RecentGeneratedList, Candidates) {
     let mut remaining = MAX_SCAN_ENTRIES;
     let mut incomplete = false;
+    let mut limit_reached = false;
+    let mut directories = describe_directories(roots);
     let mut unique = HashMap::new();
-    for (index, root) in roots.iter().enumerate() {
-        let Ok(directory) = root.open() else {
+    for (index, root) in roots.iter_mut().enumerate() {
+        let Ok((directory, identity)) = root.open() else {
+            directories[index].unavailable = true;
             incomplete = true;
             continue;
         };
+        if root.identity != identity {
+            Arc::make_mut(root).identity = identity;
+        }
         // Leave scan capacity for each remaining root and pass along unused capacity.
-        let budget = remaining / (roots.len() - index);
-        let mut scanner = Scan { remaining: budget, newest: BTreeMap::new(), incomplete: false };
+        let budget = remaining / (directories.len() - index);
+        let mut scanner = Scan { remaining: budget, ..Scan::default() };
         if scanner.directory(&directory, Path::new(""), 0).is_err() || scanner.incomplete {
             incomplete = true;
         }
+        limit_reached |= scanner.limit_reached;
         remaining -= budget - scanner.remaining;
         for ((time, Reverse(relative)), (parent, identity)) in scanner.newest {
             unique.entry(root.path.join(&relative)).or_insert_with(|| {
@@ -370,10 +458,15 @@ fn scan(roots: &[Arc<SelectedRoot>]) -> (RecentGeneratedList, Candidates) {
         });
         candidates.insert(id, candidate);
     }
-    (RecentGeneratedList { directories: describe_directories(roots), files, incomplete }, candidates)
+    (RecentGeneratedList { directories, files, incomplete, limit_reached }, candidates)
 }
 
 impl Scan {
+    fn mark_limit(&mut self) {
+        self.incomplete = true;
+        self.limit_reached = true;
+    }
+
     fn directory(&mut self, directory: &Dir, relative: &Path, depth: usize) -> std::io::Result<()> {
         let parent = Identity::from_metadata(&directory.dir_metadata()?);
         let mut names = Vec::new();
@@ -383,7 +476,7 @@ impl Scan {
                 // Discard an oversized directory rather than use an arbitrary
                 // prefix in whatever order the filesystem returned.
                 self.remaining = self.remaining.saturating_sub(1);
-                self.incomplete = true;
+                self.mark_limit();
                 return Ok(());
             }
             self.remaining -= 1;
@@ -411,9 +504,10 @@ impl Scan {
                 if matches!(label, "node_modules" | "bower_components" | "vendor" | "__pycache__") {
                     continue;
                 }
-                if depth == MAX_DEPTH || self.remaining == 0
-                    || directory.open_dir_nofollow(&name)
-                        .and_then(|child| self.directory(&child, &path, depth + 1)).is_err()
+                if depth == MAX_DEPTH || self.remaining == 0 {
+                    self.mark_limit();
+                } else if directory.open_dir_nofollow(&name)
+                    .and_then(|child| self.directory(&child, &path, depth + 1)).is_err()
                 {
                     self.incomplete = true;
                 }
@@ -498,6 +592,67 @@ mod tests {
         assert_eq!(reopened.directories[0].id, listed.directories[0].id);
         assert_eq!(reopened.directories[0].path, listed.directories[0].path);
         assert_eq!(reopened.files.len(), 2);
+    }
+
+    #[test]
+    fn a_verified_volume_survives_device_renumbering_but_not_a_volume_swap() {
+        let temp = Temp::new();
+        let root = temp.0.join("outputs");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("result.md"), b"report").unwrap();
+        let state = RecentGenerated::new(&temp.0);
+        let id = state.add_directory(&root).unwrap()[0].id;
+        let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(&state.config).unwrap()).unwrap();
+        let identity = &mut stored[0]["identity"];
+        let device = identity["device"].as_u64().unwrap();
+        identity["device"] = (device + 1).into();
+        fs::write(&state.config, serde_json::to_vec(&stored).unwrap()).unwrap();
+
+        let reopened = RecentGenerated::new(&temp.0);
+        let listed = reopened.list().unwrap();
+        assert!(!listed.incomplete);
+        assert_eq!(listed.files[0].directory_id, id);
+        assert!(reopened.candidate(&listed.files[0].id).is_ok());
+
+        // Even reusing the original device number must not admit another volume.
+        stored[0]["identity"]["device"] = device.into();
+        stored[0]["identity"]["volumeUuid"] = Uuid::new_v4().to_string().into();
+        fs::write(&state.config, serde_json::to_vec(&stored).unwrap()).unwrap();
+        let swapped = RecentGenerated::new(&temp.0).list().unwrap();
+        assert!(swapped.incomplete);
+        assert!(swapped.files.is_empty());
+    }
+
+    #[test]
+    fn legacy_folders_gain_a_volume_uuid_only_after_verification_or_reselection() {
+        let temp = Temp::new();
+        let root = temp.0.join("outputs");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("result.md"), b"report").unwrap();
+        let path = root.canonicalize().unwrap();
+        let dir = open_absolute_dir(&path).unwrap();
+        let identity = Identity::from_metadata(&dir.dir_metadata().unwrap());
+        let id = Uuid::new_v4();
+        let state = RecentGenerated::new(&temp.0);
+        let legacy = serde_json::json!([{ "id": id, "path": path, "identity": identity }]);
+        fs::write(&state.config, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(state.list().unwrap().files[0].directory_id, id);
+        let upgraded: serde_json::Value = serde_json::from_slice(&fs::read(&state.config).unwrap()).unwrap();
+        assert!(upgraded[0]["identity"]["volumeUuid"].is_string());
+
+        let mut stale = legacy;
+        stale[0]["identity"]["device"] = (identity.device + 1).into();
+        let original = serde_json::to_vec(&stale).unwrap();
+        fs::write(&state.config, &original).unwrap();
+        let reopened = RecentGenerated::new(&temp.0);
+        let listed = reopened.list().unwrap();
+        assert!(listed.incomplete);
+        assert!(listed.directories[0].unavailable);
+        assert!(!listed.limit_reached);
+        assert!(listed.files.is_empty());
+        assert_eq!(fs::read(&state.config).unwrap(), original);
+        assert_eq!(reopened.add_directory(&path).unwrap()[0].id, id);
+        assert_eq!(reopened.list().unwrap().files[0].directory_id, id);
     }
 
     #[test]
@@ -601,6 +756,8 @@ mod tests {
         let added = state.list().unwrap();
         assert_eq!(added.directories.len(), 2);
         assert!(added.incomplete);
+        assert!(added.directories[0].unavailable);
+        assert!(!added.directories[1].unavailable);
         assert_eq!(added.files[0].name, "new.md");
 
         let reopened = RecentGenerated::new(&temp.0);
@@ -755,9 +912,16 @@ mod tests {
         assert!(listed.files.windows(2).all(|rows| rows[0].created_ms >= rows[1].created_ms));
         assert!(!listed.incomplete);
         let dir = open_absolute_dir(&first.canonicalize().unwrap()).unwrap();
-        let mut scanner = Scan { remaining: 1, newest: BTreeMap::new(), incomplete: false };
+        let mut scanner = Scan { remaining: 1, ..Scan::default() };
         scanner.directory(&dir, Path::new(""), 0).unwrap();
         assert!(scanner.incomplete);
+        assert!(scanner.limit_reached);
         assert!(scanner.newest.is_empty());
+
+        fs::create_dir_all(first.join("nested/".repeat(MAX_DEPTH + 1))).unwrap();
+        let partial = state.list().unwrap();
+        assert!(partial.incomplete && partial.limit_reached);
+        assert!(!partial.directories[0].unavailable);
+        assert_eq!(partial.files.len(), MAX_FILES);
     }
 }

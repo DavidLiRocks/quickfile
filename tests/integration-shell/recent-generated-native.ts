@@ -20,14 +20,14 @@ export const generatedDocument = {
   fingerprint: { size: generatedBody.length, modifiedMs: 1700000000000 },
 } satisfies BulkDocument;
 
-export function recentGeneratedFixture(mode: 'unconfigured' | 'configured' | 'unavailable', browse: () => Promise<unknown>) {
+export function recentGeneratedFixture(mode: 'unconfigured' | 'configured' | 'unavailable' | 'stale' | 'limited', browse: () => Promise<unknown>) {
   const opened: string[] = [];
   const calls: string[] = [];
   const files = [
     { id: '00000000-0000-4000-8000-000000000009', directoryId: downloads.id, name: 'notes.md', relativePath: 'notes.md', createdMs: 1700000001000 },
     { id: reportId, directoryId: output.id, name: generatedDocument.displayName, relativePath: 'runs/report.md', createdMs: 1700000000000 },
   ];
-  const chosen = new Set(mode === 'configured' ? directories.map(({ id }) => id) : []);
+  const chosen = new Set(mode === 'unconfigured' ? [] : directories.map(({ id }) => id));
   let progress: BulkProgress = {
     batchId: '00000000-0000-4000-8000-000000000003',
     sequence: 0, totalInputs: 1, acceptedCount: 0, failedCount: 0, nextSegmentIndex: 0,
@@ -38,11 +38,16 @@ export function recentGeneratedFixture(mode: 'unconfigured' | 'configured' | 'un
     totalInputs: 1, successes: [{ inputIndex: 0, document: generatedDocument }], failures: [], done: true,
   };
   const chosenDirectories = () => directories.filter(({ id }) => chosen.has(id));
-  const list = () => ({
+  const list = () => mode === 'stale' ? {
+    directories: chosenDirectories().map(folder => ({ ...folder, unavailable: true })),
+    files: [],
+    incomplete: true,
+  } : {
     directories: chosenDirectories(),
     files: files.filter(({ directoryId }) => chosen.has(directoryId)),
-    incomplete: false,
-  });
+    incomplete: mode === 'limited',
+    limitReached: mode === 'limited',
+  };
   const call: Invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push(command);
     switch (command) {

@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Recherche des fichiers créés récemment…",
   "recentGenerated.empty": "Aucun fichier pris en charge trouvé.",
   "recentGenerated.incomplete": "Certains fichiers récents n’ont pas pu être affichés.",
+  "recentGenerated.unavailable": "Accès impossible à {folders}. Dans les réglages, sélectionnez à nouveau les dossiers concernés avec « Ajouter un dossier ».",
+  "recentGenerated.scanLimit": "La limite d’analyse est atteinte. La liste peut être incomplète.",
   "recentGenerated.listFailed": "Impossible d’afficher les fichiers récents. Actualisez la liste et réessayez.",
   "recentGenerated.chooseFailed": "Impossible d’ajouter le dossier sélectionné. Choisissez de nouveau un dossier.",
   "recentGenerated.removeFailed": "Impossible de retirer ce dossier. Réessayez.",

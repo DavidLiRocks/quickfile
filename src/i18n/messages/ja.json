@@ -132,6 +132,8 @@
   "recentGenerated.loading": "最近作成されたファイルを検索しています…",
   "recentGenerated.empty": "対応するファイルが見つかりませんでした。",
   "recentGenerated.incomplete": "最近作成したファイルの一部を表示できませんでした。",
+  "recentGenerated.unavailable": "{folders} にアクセスできません。設定の「フォルダを追加」で対象のフォルダを選び直してください。",
+  "recentGenerated.scanLimit": "スキャンの上限に達しました。一部のファイルが一覧に表示されない場合があります。",
   "recentGenerated.listFailed": "最近作成されたファイルを一覧表示できませんでした。更新してもう一度お試しください。",
   "recentGenerated.chooseFailed": "選択したフォルダを追加できませんでした。フォルダを選び直してください。",
   "recentGenerated.removeFailed": "フォルダを監視対象から外せませんでした。もう一度お試しください。",

@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Kürzlich erstellte Dateien werden gesucht…",
   "recentGenerated.empty": "Keine unterstützten Dateien gefunden.",
   "recentGenerated.incomplete": "Einige kürzlich erstellte Dateien konnten nicht aufgelistet werden.",
+  "recentGenerated.unavailable": "Kein Zugriff auf {folders}. Wähle die betroffenen Ordner in den Einstellungen über „Ordner hinzufügen“ erneut aus.",
+  "recentGenerated.scanLimit": "Die Obergrenze für den Scan ist erreicht. Die Liste ist möglicherweise unvollständig.",
   "recentGenerated.listFailed": "Kürzlich erstellte Dateien konnten nicht aufgelistet werden. Aktualisiere die Liste und versuche es erneut.",
   "recentGenerated.chooseFailed": "Der ausgewählte Ordner konnte nicht hinzugefügt werden. Wähle erneut einen Ordner aus.",
   "recentGenerated.removeFailed": "Der Ordner konnte nicht entfernt werden. Versuche es erneut.",

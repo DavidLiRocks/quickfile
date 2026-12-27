@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Buscando archivos creados recientemente…",
   "recentGenerated.empty": "No se encontraron archivos compatibles.",
   "recentGenerated.incomplete": "No se pudieron mostrar algunos archivos recientes.",
+  "recentGenerated.unavailable": "No se puede acceder a {folders}. En Ajustes, usa «Añadir carpeta» para volver a seleccionar cada ubicación.",
+  "recentGenerated.scanLimit": "Se ha alcanzado el límite de exploración. La lista puede estar incompleta.",
   "recentGenerated.listFailed": "No se pudieron mostrar los archivos recientes. Actualiza la lista y vuelve a intentarlo.",
   "recentGenerated.chooseFailed": "No se pudo añadir la carpeta seleccionada. Vuelve a elegir una carpeta.",
   "recentGenerated.removeFailed": "No se pudo quitar la carpeta. Vuelve a intentarlo.",

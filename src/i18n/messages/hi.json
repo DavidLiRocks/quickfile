@@ -132,6 +132,8 @@
   "recentGenerated.loading": "हाल में बनाई गई फ़ाइलें खोजी जा रही हैं…",
   "recentGenerated.empty": "कोई समर्थित फ़ाइल नहीं मिली।",
   "recentGenerated.incomplete": "हाल में बनाई गई कुछ फ़ाइलें सूची में नहीं दिखाई जा सकीं।",
+  "recentGenerated.unavailable": "{folders} को ऐक्सेस नहीं किया जा सका। सेटिंग्स में “फ़ोल्डर जोड़ें” से हर फ़ोल्डर को फिर से चुनें।",
+  "recentGenerated.scanLimit": "स्कैन की सीमा पूरी हो गई है। सूची अधूरी हो सकती है।",
   "recentGenerated.listFailed": "हाल की फ़ाइलों की सूची नहीं मिल सकी। सूची रीफ़्रेश करके फिर कोशिश करें।",
   "recentGenerated.chooseFailed": "चुना गया फ़ोल्डर नहीं जोड़ा जा सका। फ़ोल्डर दोबारा चुनें।",
   "recentGenerated.removeFailed": "फ़ोल्डर नहीं हटाया जा सका। फिर कोशिश करें।",

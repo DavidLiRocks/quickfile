@@ -132,6 +132,8 @@
   "recentGenerated.loading": "正在查找最近创建的文件…",
   "recentGenerated.empty": "未找到受支持的文件。",
   "recentGenerated.incomplete": "部分最近生成的文件未能列出。",
+  "recentGenerated.unavailable": "无法访问 {folders}。请在设置中点按“添加文件夹”，重新选择相应的文件夹。",
+  "recentGenerated.scanLimit": "已达到扫描上限，列表可能不完整。",
   "recentGenerated.listFailed": "无法列出最近生成的文件。请刷新后重试。",
   "recentGenerated.chooseFailed": "无法添加所选文件夹。请重新选择。",
   "recentGenerated.removeFailed": "无法移除该文件夹。请重试。",

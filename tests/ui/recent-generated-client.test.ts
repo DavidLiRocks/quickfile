@@ -23,6 +23,23 @@ it('validates folders and file rows in the recent file listing', async () => {
     .toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
 });
 
+it('validates unavailable folders and scan limits without discarding accessible files', async () => {
+  const partial = { ...list, incomplete: true, directories: [first, { ...second, unavailable: true }] };
+  for (const payload of [partial, { ...list, incomplete: true, limitReached: true }]) {
+    await expect(createRecentGeneratedClient(transport(payload)).list()).resolves.toEqual(payload);
+  }
+  for (const invalid of [
+    { ...partial, incomplete: false },
+    { ...partial, directories: [{ ...first, unavailable: true }] },
+    { ...partial, directories: [first, { ...second, unavailable: 'yes' }] },
+    { ...list, limitReached: true },
+    { ...partial, limitReached: 1 },
+  ]) {
+    await expect(createRecentGeneratedClient(transport(invalid)).list()).rejects
+      .toMatchObject({ error: { code: 'IPC_PAYLOAD_INVALID' } });
+  }
+});
+
 it('accepts at most 90 files across all monitored folders', async () => {
   const files = Array.from({ length: 91 }, (_, index) => {
     const name = `report-${index}.pdf`;

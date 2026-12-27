@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Ricerca dei file creati di recente…",
   "recentGenerated.empty": "Nessun file supportato trovato.",
   "recentGenerated.incomplete": "Non è stato possibile elencare alcuni file recenti.",
+  "recentGenerated.unavailable": "Impossibile accedere a {folders}. In Impostazioni, usa “Aggiungi cartella” per selezionare di nuovo ogni posizione.",
+  "recentGenerated.scanLimit": "È stato raggiunto il limite di scansione. L’elenco potrebbe essere incompleto.",
   "recentGenerated.listFailed": "Impossibile elencare i file recenti. Aggiorna l’elenco e riprova.",
   "recentGenerated.chooseFailed": "Impossibile aggiungere la cartella selezionata. Scegli di nuovo una cartella.",
   "recentGenerated.removeFailed": "Impossibile rimuovere la cartella. Riprova.",

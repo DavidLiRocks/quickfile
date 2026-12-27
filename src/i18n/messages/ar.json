@@ -132,6 +132,8 @@
   "recentGenerated.loading": "جارٍ البحث عن الملفات المنشأة مؤخرًا…",
   "recentGenerated.empty": "لم يُعثر على ملفات مدعومة.",
   "recentGenerated.incomplete": "تعذّر عرض بعض الملفات الحديثة.",
+  "recentGenerated.unavailable": "تعذّر الوصول إلى {folders}. استخدم «إضافة مجلد» في الإعدادات لتحديد كل مجلد مرة أخرى.",
+  "recentGenerated.scanLimit": "تم بلوغ حد الفحص. قد تكون القائمة غير مكتملة.",
   "recentGenerated.listFailed": "تعذّر عرض الملفات الأخيرة. حدّث القائمة وحاول مجددًا.",
   "recentGenerated.chooseFailed": "تعذّرت إضافة المجلد المحدد. اختر مجلدًا مرة أخرى.",
   "recentGenerated.removeFailed": "تعذّرت إزالة المجلد. حاول مجددًا.",
