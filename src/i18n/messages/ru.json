@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Поиск недавно созданных файлов…",
   "recentGenerated.empty": "Поддерживаемые файлы не найдены.",
   "recentGenerated.incomplete": "Некоторые недавние файлы не удалось показать.",
+  "recentGenerated.unavailable": "Нет доступа к {folders}. В настройках нажмите «Добавить папку» и заново выберите нужные папки.",
+  "recentGenerated.scanLimit": "Достигнут предел сканирования. Список может быть неполным.",
   "recentGenerated.listFailed": "Не удалось показать недавние файлы. Обновите список и повторите попытку.",
   "recentGenerated.chooseFailed": "Не удалось добавить выбранную папку. Выберите папку ещё раз.",
   "recentGenerated.removeFailed": "Не удалось убрать папку. Повторите попытку.",

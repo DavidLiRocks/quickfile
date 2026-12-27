@@ -14,12 +14,14 @@ export interface RecentGeneratedFile {
 export interface RecentGeneratedDirectory {
   readonly id: string;
   readonly path: string;
+  readonly unavailable?: boolean;
 }
 
 export interface RecentGeneratedFiles {
   readonly directories: readonly RecentGeneratedDirectory[];
   readonly files: readonly RecentGeneratedFile[];
   readonly incomplete: boolean;
+  readonly limitReached?: boolean;
 }
 
 function validId(value: unknown): value is string {
@@ -36,20 +38,23 @@ function readDirectories(value: unknown): readonly RecentGeneratedDirectory[] {
   const directoryPaths = new Set<string>();
   return value.map(directory => {
     if (!directory || !validId(directory.id) || directoryIds.has(directory.id)
-      || !validLabel(directory.path) || directoryPaths.has(directory.path)) throw 'IPC_PAYLOAD_INVALID';
+      || !validLabel(directory.path) || directoryPaths.has(directory.path)
+      || (directory.unavailable !== undefined && typeof directory.unavailable !== 'boolean')) throw 'IPC_PAYLOAD_INVALID';
     directoryIds.add(directory.id);
     directoryPaths.add(directory.path);
-    const { id, path } = directory;
-    return { id, path };
+    const { id, path, unavailable } = directory;
+    return { id, path, unavailable };
   });
 }
 
 function readList(value: unknown): RecentGeneratedFiles {
   const list = value as Partial<RecentGeneratedFiles> | null;
   if (!list || typeof list.incomplete !== 'boolean'
+    || (list.limitReached !== undefined && typeof list.limitReached !== 'boolean')
     || !Array.isArray(list.files) || list.files.length > 90) throw 'IPC_PAYLOAD_INVALID';
   const directories = readDirectories(list.directories);
-  const directoryIds = new Set(directories.map(directory => directory.id));
+  if (!list.incomplete && (list.limitReached || directories.some(directory => directory.unavailable))) throw 'IPC_PAYLOAD_INVALID';
+  const directoryIds = new Set(directories.filter(directory => !directory.unavailable).map(directory => directory.id));
   const ids = new Set<string>();
   const files = list.files.map(file => {
     if (!file || !validId(file.id) || ids.has(file.id) || !directoryIds.has(file.directoryId)
@@ -61,7 +66,7 @@ function readList(value: unknown): RecentGeneratedFiles {
     const { id, directoryId, name, relativePath, createdMs } = file;
     return { id, directoryId, name, relativePath, createdMs };
   });
-  return { directories, files, incomplete: list.incomplete };
+  return { directories, files, incomplete: list.incomplete, limitReached: list.limitReached };
 }
 
 function readSingleFileBatch(value: unknown): BulkProgress {

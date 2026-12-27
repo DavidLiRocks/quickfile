@@ -132,6 +132,8 @@
   "recentGenerated.loading": "正在尋找最近建立的檔案…",
   "recentGenerated.empty": "找不到支援的檔案。",
   "recentGenerated.incomplete": "部分最近產生的檔案未能列出。",
+  "recentGenerated.unavailable": "無法存取 {folders}。請在設定中按一下「新增資料夾」，重新選取對應的資料夾。",
+  "recentGenerated.scanLimit": "已達掃描上限，清單可能不完整。",
   "recentGenerated.listFailed": "無法列出最近產生的檔案。請重新整理後再試一次。",
   "recentGenerated.chooseFailed": "無法新增所選的資料夾。請重新選擇。",
   "recentGenerated.removeFailed": "無法移除該資料夾。請再試一次。",

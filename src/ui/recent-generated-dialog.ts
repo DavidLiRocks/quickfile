@@ -148,6 +148,7 @@ export class RecentGeneratedDialog {
       const directories = listing?.directories ?? [];
       const busy = pending || !!pathRequest;
       const unconfigured = !!listing && !listFailed && directories.length === 0;
+      const unavailable = directories.filter(folder => folder.unavailable).map(folder => folder.path);
       dialog.dir = direction;
       heading.textContent = uiText('recentGenerated.title');
       setButtonIcon(refresh, 'reload', uiText('recentGenerated.refresh'));
@@ -161,13 +162,15 @@ export class RecentGeneratedDialog {
       pathToggle.disabled = !!pathRequest;
       pathSubmit.disabled = refresh.disabled = browse.disabled = busy;
       settings.textContent = uiText('recentGenerated.openMonitoredFolders');
-      settings.hidden = !this.canOpenSettings || !unconfigured;
+      settings.hidden = !this.canOpenSettings || listFailed || (!unconfigured && !unavailable.length);
       settings.disabled = busy;
       renderPathFeedback();
       status.textContent = pending ? uiText('recentGenerated.loading')
         : listFailed ? uiText('recentGenerated.listFailed')
         : !listing ? ''
         : !directories.length ? uiText('recentGenerated.unconfigured')
+        : unavailable.length ? uiText('recentGenerated.unavailable', { folders: appI18n.list(unavailable) })
+        : listing.limitReached ? uiText('recentGenerated.scanLimit')
         : listing.incomplete ? uiText('recentGenerated.incomplete')
         : listing.files.length === 0 ? uiText('recentGenerated.empty') : '';
 

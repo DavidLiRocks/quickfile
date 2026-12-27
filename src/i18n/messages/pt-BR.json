@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Buscando arquivos criados recentemente…",
   "recentGenerated.empty": "Nenhum arquivo compatível encontrado.",
   "recentGenerated.incomplete": "Alguns arquivos recentes não puderam ser exibidos.",
+  "recentGenerated.unavailable": "Não foi possível acessar {folders}. Em Ajustes, use “Adicionar pasta” para selecionar cada local novamente.",
+  "recentGenerated.scanLimit": "O limite da verificação foi atingido. A lista pode estar incompleta.",
   "recentGenerated.listFailed": "Não foi possível listar os arquivos recentes. Atualize a lista e tente novamente.",
   "recentGenerated.chooseFailed": "Não foi possível adicionar a pasta selecionada. Selecione uma pasta novamente.",
   "recentGenerated.removeFailed": "Não foi possível remover a pasta. Tente novamente.",

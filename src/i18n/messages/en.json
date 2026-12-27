@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Looking for recent files…",
   "recentGenerated.empty": "No supported files found.",
   "recentGenerated.incomplete": "Some recent files could not be listed.",
+  "recentGenerated.unavailable": "Can’t access {folders}. In Settings, use Add Folder to select each location again.",
+  "recentGenerated.scanLimit": "QuickFile reached the scan limit. This list may be incomplete.",
   "recentGenerated.listFailed": "Could not list recent files. Refresh and try again.",
   "recentGenerated.chooseFailed": "Could not add that folder. Choose a folder again.",
   "recentGenerated.removeFailed": "Could not remove that folder. Try again.",

@@ -60,6 +60,7 @@ const client={
 } as unknown as NativeClient;
 const recentMode = new URLSearchParams(location.search).get('recent-generated');
 const recent = recentMode === 'unconfigured' || recentMode === 'configured' || recentMode === 'unavailable'
+  || recentMode === 'stale' || recentMode === 'limited'
   ? recentGeneratedFixture(recentMode, () => client.pickDocuments())
   : undefined;
 const initialSettings = { value: DEFAULT_SETTINGS, writable: true, diagnostics: [] };

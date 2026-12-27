@@ -132,6 +132,8 @@
   "recentGenerated.loading": "Mencari file yang baru dibuat…",
   "recentGenerated.empty": "Tidak ada file yang didukung.",
   "recentGenerated.incomplete": "Beberapa file terbaru tidak bisa ditampilkan.",
+  "recentGenerated.unavailable": "Tidak dapat mengakses {folders}. Di Pengaturan, gunakan “Tambahkan folder” untuk memilih kembali setiap lokasi.",
+  "recentGenerated.scanLimit": "Batas pemindaian tercapai. Daftar ini mungkin tidak lengkap.",
   "recentGenerated.listFailed": "File terbaru tidak bisa ditampilkan. Segarkan daftar lalu coba lagi.",
   "recentGenerated.chooseFailed": "Folder yang dipilih tidak bisa ditambahkan. Pilih kembali folder.",
   "recentGenerated.removeFailed": "Folder tidak bisa dihapus dari pantauan. Coba lagi.",
