@@ -362,6 +362,36 @@ test('WebKit pinch keeps the visible PDF point fixed and redraws once input sett
   expect(restored.zoom).toEqual(result.saved.zoom);
 });
 
+test('PDF scrolling recovers without blur when WebKit misses gestureend', async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => window.pdfTest.open('plain'));
+  await page.evaluate(() => window.pdfTest.zoom(1));
+  const scroller = page.locator('.qf-pdf-scroll');
+  await page.clock.install();
+  for (const [scale, zoom] of [[2, 2], [1.2, 2], [.5, 1]]) {
+    await scroller.dispatchEvent('gesturestart', { clientX: 400, clientY: 300 });
+    // Holding the fingers still must not end a pinch that then resumes.
+    await page.clock.fastForward(500);
+    const overlap = await scroller.evaluate((node, scale) => {
+      const init = { bubbles: true, cancelable: true, clientX: 400, clientY: 300 };
+      node.dispatchEvent(Object.assign(new MouseEvent('gesturechange', init), { scale }));
+      const wheel = new WheelEvent('wheel', { ...init, deltaY: 40 });
+      node.dispatchEvent(wheel);
+      return wheel.defaultPrevented;
+    }, scale);
+    expect(overlap).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.pdfTest.capture().zoom)).toEqual({ mode: 'fixed', value: zoom });
+    // Omit gestureend, including at the zoom limit where no repaint is queued.
+    await page.clock.fastForward(500);
+    await expect(page.locator('.qf-pdf-page[data-state="ready"]')).toHaveCount(3);
+    await scroller.hover();
+    const before = await scroller.evaluate(node => node.scrollTop);
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(before);
+    expect(await page.evaluate(() => window.pdfTest.capture().zoom)).toEqual({ mode: 'fixed', value: zoom });
+  }
+});
+
 test('ctrl-wheel pinch respects PDF zoom limits and plain wheel still scrolls', async ({ page }) => {
   await ready(page);
   await page.evaluate(() => window.pdfTest.zoom(1));
