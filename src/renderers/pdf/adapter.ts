@@ -24,6 +24,7 @@ import { I18nService, type MessageParams } from '../../i18n/service';
 
 type PdfState = Extract<ViewState, { kind: 'pdf' }>;
 type ZoomPoint = Readonly<{ x: number; y: number }>;
+const PINCH_SETTLE_MS = 150;
 export interface PdfExternalLinkIntent {
   readonly documentId: string;
   readonly generation: number;
@@ -93,7 +94,7 @@ export class PdfAdapter implements RendererAdapter {
   private state: PdfState = defaultViewState('pdf');
   private cleanup: Array<() => void> = [];
   private frame = 0;
-  private gestureStartZoom?: number;
+  private webkitGesture?: { startZoom: number; lastInput: number };
   private pendingPinch?: { value: number; point: ZoomPoint };
   private pinchRenderTimer?: ReturnType<typeof setTimeout>;
   private measureTimer?: ReturnType<typeof setTimeout>;
@@ -572,29 +573,34 @@ export class PdfAdapter implements RendererAdapter {
       this.intentRevision++;
       this.schedule();
     };
-    // WebKit sends a cumulative scale from gesturestart. While it owns a
-    // pinch, suppress overlapping wheel events so the document moves only once.
+    // WebKit reports cumulative scale, including after a pause mid-pinch.
     this.listen(scroller, 'gesturestart', raw => {
       if (!this.interactive || raw.defaultPrevented) return;
       raw.preventDefault();
-      this.gestureStartZoom = current(point(raw as MouseEvent));
+      this.webkitGesture = { startZoom: current(point(raw as MouseEvent)), lastInput: performance.now() };
     }, { passive: false });
     this.listen(window, 'gesturechange', raw => {
-      if (this.gestureStartZoom === undefined) return;
+      if (!this.webkitGesture) return;
       raw.preventDefault();
+      this.webkitGesture.lastInput = performance.now();
       const gesture = raw as MouseEvent & { scale: number };
-      queue(this.gestureStartZoom * gesture.scale, point(gesture));
+      queue(this.webkitGesture.startZoom * gesture.scale, point(gesture));
     }, { capture: true, passive: false });
     this.listen(window, 'gestureend', event => {
-      if (this.gestureStartZoom === undefined) return;
+      if (!this.webkitGesture) return;
       event.preventDefault();
-      this.gestureStartZoom = undefined;
+      this.webkitGesture = undefined;
     }, { capture: true, passive: false });
-    this.listen(window, 'blur', () => { this.gestureStartZoom = undefined; });
+    this.listen(window, 'blur', () => { this.webkitGesture = undefined; });
     // Chromium exposes trackpad pinch as ctrl+wheel. Plain wheel pans normally.
     this.listen(scroller, 'wheel', raw => {
       if (!this.interactive || raw.defaultPrevented) return;
-      if (this.gestureStartZoom !== undefined) { raw.preventDefault(); return; }
+      if (this.webkitGesture) {
+        // A repaint can detach the gesture target before gestureend reaches
+        // window. Suppress only overlapping wheels, never a new scroll after idle.
+        if (performance.now() - this.webkitGesture.lastInput < PINCH_SETTLE_MS) { raw.preventDefault(); return; }
+        this.webkitGesture = undefined;
+      }
       const wheel = raw as WheelEvent;
       if (!wheel.ctrlKey) return;
       const unit = wheel.deltaMode === 1 ? 16 : wheel.deltaMode === 2 ? scroller.clientHeight : 1;
@@ -606,7 +612,7 @@ export class PdfAdapter implements RendererAdapter {
   }
   private cancelPinch(): boolean {
     this.pendingPinch = undefined;
-    this.gestureStartZoom = undefined;
+    this.webkitGesture = undefined;
     if (this.pinchRenderTimer === undefined) return false;
     clearTimeout(this.pinchRenderTimer); this.pinchRenderTimer = undefined;
     return true;
@@ -770,7 +776,7 @@ export class PdfAdapter implements RendererAdapter {
         this.pinchRenderTimer = setTimeout(() => {
           this.pinchRenderTimer = undefined;
           if (this.alive()) this.repaintAfterPinch();
-        }, 150);
+        }, PINCH_SETTLE_MS);
       }
       this.updateWindow(); this.updateState(true);
     });
