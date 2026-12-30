@@ -1,5 +1,28 @@
 # QuickFile release status
 
+## QuickFile 0.4.5 stable release on 30 December 2026
+
+[QuickFile v0.4.5](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.5) runs on Apple Silicon with macOS 13 or later.
+The tag points to [`5113f20`](https://github.com/DavidLiRocks/quickfile/commit/5113f20e324a12c678586835e4f2657ac28bb27e), the merge of [PR #254](https://github.com/DavidLiRocks/quickfile/pull/254).
+See the [release notes](specs/0.4.5/release-notes.md), [installation guide](installation.md)
+and [release task #253](https://github.com/DavidLiRocks/quickfile/issues/253).
+
+| Check | Result |
+| --- | --- |
+| Distribution | Apple accepted the Developer ID–signed DMG. The stapled ticket, app and Quick Look signatures, and Gatekeeper checks passed. The [DMG SHA-256](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.5/QuickFile_0.4.5_aarch64.dmg.sha256) is `deeda68220f45c8a1b233040ccab99779306423bea3eb677bfa5f46ab5a36e19`. |
+| Stable channel | The public feed returned the [0.4.5 manifest](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.5/latest.json). All five downloads matched the local files byte for byte. The updater signature verified with the 0.4.4 public key and specified version 0.4.5. |
+| Package contents | All 33 app files matched between the read-only DMG and signed update archive. The release build verified 384 offline assets. Initial JavaScript measured 204,156 bytes compressed against the 204,800-byte limit. |
+| Local checks | Type checking, lint, 1,402 Vitest tests, 207 Node tests and 385 Rust tests passed. Eight Rust tests were ignored. Quick Look, document preview and all eight original-document scenarios passed. |
+| Browser checks | Chromium and WebKit passed 276 reader and editor checks, 36 quit and recovery checks, 38 PDF checks, 60 Markdown checks, 20 recent file checks, 18 search checks and 30 HTML checks. Two optional external sample checks were skipped. |
+| CI | The [release PR](https://github.com/DavidLiRocks/quickfile/actions/runs/52653610723) passed on Linux, macOS and Windows. Its file tree matches the release tag. See the [main](https://github.com/DavidLiRocks/quickfile/actions/runs/52655774305) and [tag](https://github.com/DavidLiRocks/quickfile/actions/runs/52656873205) runs for the merge commit. |
+
+One Chromium test ran while the production build was regenerating the HTML
+preview script. Vite reported the missing file. The full HTML suite passed
+on rerun after the build finished, with no source changes.
+
+Package checks used an isolated copy. They did not replace an installed app,
+run a live upgrade or exercise Finder and system Quick Look dispatch.
+
 ## QuickFile 0.4.4 stable release on 25 December 2026
 
 [QuickFile v0.4.4](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.4) runs on Apple Silicon with macOS 13 or later.
