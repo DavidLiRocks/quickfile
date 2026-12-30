@@ -41,7 +41,15 @@ Markdown 和 HTML 按「源文、双栏、预览」排列。PDF 可单独选择�
 编辑 HTML 或支持格式化的代码时，选择**格式 → 格式化源文**，
 或按 **⌥⇧F**（Windows：**Alt+Shift+F**）即可格式化全文。格式化可以一次撤销，保存后才会写入磁盘。
 
-## 0.4.4 新功能
+## 0.4.5 新功能
+
+阅读多级标题的 Markdown 或 HTML 文档时，可在大纲中选择「显示层级」，只看主要章节。
+按 `⌘F` 可回到预览中上次找到的位置。选择「查找和替换」可在源文编辑器中继续查找。
+
+PDF 无需等书签加载完就能显示页面。即使触控板缩放手势的结束事件丢失，也能继续滚动。
+长篇 Markdown、HTML 内嵌数据和监控文件夹的改进见 [QuickFile 0.4.5 发布说明](docs/specs/0.4.5/release-notes.md)。
+
+## 复制、缩放和分享
 
 在工具栏选择「复制 → 复制纯文本」，可复制 HTML 渲染后的文字或 PDF 各页的可选文字。
 没有文字层的扫描页无法提取文字。所有支持的文件类型都可以选择「复制文件」，然后粘贴到
@@ -60,7 +68,7 @@ Finder 或其他应用中。复制的是磁盘上的文件，如需包含最新�
 
 **分享（测试版）默认关闭**。在「设置 → 分享至」开启后，可从标题栏用微信分享已保存的完整文件，或将文件卡片拖入飞书或 Teams 会话。选中文字时不会出现分享入口。请在目标应用内确认收件人并发送。
 
-[HTML · MathML · Print](docs/0.5/implementation/diagrams/html-print.png) · [QuickFile 0.4.4 release notes](docs/specs/0.4.4/release-notes.md)
+[HTML · MathML · Print](docs/0.5/implementation/diagrams/html-print.png)
 
 ## HTML 交互预览
 
@@ -76,8 +84,8 @@ QuickFile 打开本地 HTML 时，默认在隔离预览中运行脚本，支持�
 ## 安装
 
 支持 **macOS 13+ / Apple Silicon**。下载已通过 Apple 公证的
-[0.4.4 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg)。
-0.4.0–0.4.3 用户可通过应用内更新升级。
+[0.4.5 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.5/QuickFile_0.4.5_aarch64.dmg)。
+0.4.0–0.4.4 用户可通过应用内更新升级。
 安装方式、默认打开关联和 Quick Look 排查见
 [安装说明](docs/installation.md)。
 

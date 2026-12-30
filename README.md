@@ -70,7 +70,18 @@ In the source editor for HTML or supported code files, choose **Format → Forma
 or press **Option-Shift-F** (**Alt+Shift+F** on Windows). You can undo the whole
 change in one step. The file on disk changes only when you save.
 
-## New in QuickFile 0.4.4
+## New in QuickFile 0.4.5
+
+Choose **Show levels** in a nested Markdown or HTML outline to focus on the
+main sections. Use **Command-F** to return to your last preview match. Choose
+**Find and Replace** to continue the search in editable source.
+
+PDFs can display pages while bookmarks load, and scrolling resumes after a
+trackpad pinch even if the end of the gesture goes missing. The
+[release notes](docs/specs/0.4.5/release-notes.md) also cover long Markdown
+reports, embedded HTML data and monitored folders.
+
+## Printing and sharing
 
 Use an interactive HTML report's **Print** button to open the macOS print
 panel. The snapshot can include up to 20 MiB of HTML. Check the print preview
@@ -81,9 +92,6 @@ MathML formulas, including fractions and roots.
 and use the title bar to share the saved file via WeChat or drag a file card
 into a Feishu or Teams chat. Selecting text does not open sharing controls.
 Choose the recipient and confirm sending in the other app.
-
-See the [release notes](docs/specs/0.4.4/release-notes.md) for zoom shortcuts, copy options,
-sharing changes and how scripts run when you switch HTML versions.
 
 ## Interactive HTML previews
 
@@ -109,8 +117,8 @@ to static mode.
 ## Install
 
 The supported release target is **macOS 13+ on Apple Silicon**. Download the
-[notarized 0.4.4 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.4/QuickFile_0.4.4_aarch64.dmg)
-or update in the app from versions 0.4.0 through 0.4.3.
+[notarized 0.4.5 DMG](https://github.com/DavidLiRocks/quickfile/releases/download/v0.4.5/QuickFile_0.4.5_aarch64.dmg)
+or update in the app from versions 0.4.0 through 0.4.4.
 Follow the [installation guide](docs/installation.md) for application installation,
 default-file setup, and Quick Look troubleshooting.
 
