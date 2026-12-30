@@ -2,15 +2,33 @@
 
 ## Unreleased
 
+## [0.4.5] - 2026-12-30
+
+### Added
+
+- Choose the number of visible heading levels in Markdown and HTML outlines.
+- Show which monitored folders need attention and when the recent file scan
+  reached its limit.
+
 ### Changed
 
-- Use **Share with (Beta)** in the title bar to share a saved file with a
-  messaging app. Selecting text no longer shows a share button.
+- Resume Find at the last preview match and carry the query into Find and Replace
+  in the source editor.
+- Load PDF bookmarks separately from the first page. Offer source view when a
+  dense Markdown document exceeds the node limit without a previous preview.
+- Reuse rendered content when revisiting long Markdown reports and refresh
+  individual paragraphs for compatible external edits.
 
-### Removed
+### Fixed
 
-- Removed sharing with AI agents, including their background tasks and
-  result import. The sharing opt-in and document history are preserved.
+- Restore PDF scrolling after a missed trackpad gesture end.
+- Preserve embedded JSON in interactive HTML reports and omit a redundant
+  document title from the outline.
+- Recognize monitored folders after macOS remounts a volume.
+- Preserve drafts and Undo history when cancelling quit during a pending read.
+- Release cancelled searches and use the configured app name in the macOS menu.
+
+[GitHub Release](https://github.com/DavidLiRocks/quickfile/releases/tag/v0.4.5) · [Release notes](docs/specs/0.4.5/release-notes.md) · [Release status](docs/release-status.md)
 
 ## [0.4.4] - 2026-12-25
 
@@ -217,6 +235,7 @@
 System integration and distribution status must be verified for the final
 installer. Experimental measurements are not release acceptance results.
 
+[0.4.5]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/DavidLiRocks/quickfile/compare/v0.4.1...v0.4.2
